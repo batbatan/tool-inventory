@@ -14,6 +14,7 @@ class InventoryDatabase {
   InventoryDatabase._(this.db, this.preferences);
 
   static const defaultBoxName = '__default_box__';
+  static const defaultToolTypeKey = '__default_unspecified__';
   static const _issuedAssetIdHashesKey = 'issued_asset_id_hashes';
 
   final Database db;
@@ -257,7 +258,45 @@ class InventoryDatabase {
     } else {
       await store._seedEmptyDatabaseIfNeeded();
     }
+    await store._ensureDefaultToolType();
     return store;
+  }
+
+  Future<void> _ensureDefaultToolType() async {
+    final existing = await db.query(
+      'tool_types',
+      columns: ['id'],
+      where: 'canonical_key = ?',
+      whereArgs: [defaultToolTypeKey],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return;
+
+    final matchingNames = await db.query(
+      'tool_types',
+      columns: ['id'],
+      where: 'LOWER(name_de) = LOWER(?) OR LOWER(name_bg) = LOWER(?) OR LOWER(name_en) = LOWER(?)',
+      whereArgs: ['Nicht festgelegt', 'Неопределен', 'Unspecified'],
+      limit: 1,
+    );
+    if (matchingNames.isNotEmpty) {
+      await db.update(
+        'tool_types',
+        {'canonical_key': defaultToolTypeKey},
+        where: 'id = ?',
+        whereArgs: [matchingNames.first['id']],
+      );
+      return;
+    }
+
+    await db.insert('tool_types', {
+      'name_de': 'Nicht festgelegt',
+      'name_bg': 'Неопределен',
+      'name_en': 'Unspecified',
+      'category': 'Other',
+      'unit': 'piece',
+      'canonical_key': defaultToolTypeKey,
+    });
   }
 
   Future<void> _seedIfEmpty() async {
@@ -563,7 +602,8 @@ class InventoryDatabase {
     LEFT JOIN assets a ON a.type_id = t.id AND a.deleted_at IS NULL
     WHERE t.archived_at IS NULL
     GROUP BY t.id
-    ORDER BY t.name_de COLLATE NOCASE
+    ORDER BY CASE WHEN t.canonical_key = '$defaultToolTypeKey' THEN 0 ELSE 1 END,
+      t.name_de COLLATE NOCASE
   ''');
 
   Future<List<Map<String, Object?>>> rooms() => db.rawQuery('''
@@ -884,6 +924,7 @@ class InventoryDatabase {
   }) async {
     final names = LocalizedNames.complete(de: nameDe, bg: nameBg, en: nameEn);
     if (names.first.isEmpty) throw ArgumentError('A type name is required.');
+    if (await _typeNameExists(names)) throw StateError('type_exists');
     return db.insert('tool_types', {
       'name_de': names[0],
       'name_bg': names[1],
@@ -927,6 +968,18 @@ class InventoryDatabase {
   }) async {
     final names = LocalizedNames.complete(de: nameDe, bg: nameBg, en: nameEn);
     if (names.first.isEmpty) throw ArgumentError('A type name is required.');
+    final current = await db.query(
+      'tool_types',
+      columns: ['canonical_key'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (current.isEmpty) throw StateError('type_missing');
+    if (await _typeNameExists(names, exceptId: id)) {
+      throw StateError('type_exists');
+    }
+    final isDefault = current.first['canonical_key'] == defaultToolTypeKey;
     await db.update(
       'tool_types',
       {
@@ -934,11 +987,63 @@ class InventoryDatabase {
         'name_bg': names[1],
         'name_en': names[2],
         'category': category.trim(),
-        'canonical_key': _canonical(names[0]),
+        'canonical_key': isDefault ? defaultToolTypeKey : _canonical(names[0]),
       },
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  Future<bool> _typeNameExists(List<String> names, {int? exceptId}) async {
+    final where = StringBuffer(
+      '(canonical_key = ? OR LOWER(name_de) = LOWER(?) OR LOWER(name_bg) = LOWER(?) OR LOWER(name_en) = LOWER(?))',
+    );
+    final whereArgs = <Object?>[
+      _canonical(names[0]),
+      names[0],
+      names[1],
+      names[2],
+    ];
+    if (exceptId != null) {
+      where.write(' AND id != ?');
+      whereArgs.add(exceptId);
+    }
+    final matches = await db.query(
+      'tool_types',
+      columns: ['id'],
+      where: where.toString(),
+      whereArgs: whereArgs,
+      limit: 1,
+    );
+    return matches.isNotEmpty;
+  }
+
+  Future<void> deleteType(int id) async {
+    final rows = await db.query(
+      'tool_types',
+      columns: ['canonical_key'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw const ToolTypeDeleteException('type_missing');
+    if (rows.first['canonical_key'] == defaultToolTypeKey) {
+      throw const ToolTypeDeleteException('default_type');
+    }
+    final assets = await db.rawQuery(
+      'SELECT COUNT(*) AS count FROM assets WHERE type_id = ?',
+      [id],
+    );
+    final movements = await db.rawQuery(
+      'SELECT COUNT(*) AS count FROM movements WHERE type_id = ?',
+      [id],
+    );
+    final hasAssets = (assets.first['count'] as int? ?? 0) > 0;
+    final hasMovements = (movements.first['count'] as int? ?? 0) > 0;
+    if (hasAssets || hasMovements) {
+      throw const ToolTypeDeleteException('type_in_use');
+    }
+    await db.delete('tool_types', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<List<String>> addAssets({
@@ -1543,7 +1648,11 @@ class InventoryDatabase {
       await txn.delete('movements');
       await txn.delete('assets');
       await txn.delete('import_batches');
-      await txn.delete('tool_types');
+      await txn.delete(
+        'tool_types',
+        where: 'canonical_key != ?',
+        whereArgs: [defaultToolTypeKey],
+      );
       await txn.delete('metadata');
       await txn.insert('metadata', {
         'key': 'next_asset_number',
@@ -1695,6 +1804,7 @@ class InventoryDatabase {
         'value': '$nextNumber',
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
+    await _ensureDefaultToolType();
   }
 
   Future<void> close() => db.close();
@@ -1702,6 +1812,12 @@ class InventoryDatabase {
 
 class LocationDeleteException implements Exception {
   const LocationDeleteException(this.code);
+
+  final String code;
+}
+
+class ToolTypeDeleteException implements Exception {
+  const ToolTypeDeleteException(this.code);
 
   final String code;
 }

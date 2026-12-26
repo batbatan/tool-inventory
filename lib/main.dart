@@ -779,6 +779,104 @@ class _InventoryHomeState extends State<InventoryHome> {
     }
   }
 
+  Future<void> _addType() async {
+    final result = await showDialog<_ToolTypeEditorValue>(
+      context: context,
+      builder: (context) =>
+          _ToolTypeEditorDialog(strings: s, title: s.t('add_type')),
+    );
+    if (result == null) return;
+    try {
+      await widget.database.addType(
+        nameDe: result.nameDe,
+        nameBg: result.nameBg,
+        nameEn: result.nameEn,
+        category: 'Other',
+        unit: 'piece',
+      );
+      await refresh();
+      notify(s.t('type_added'));
+    } catch (error) {
+      notify(_typeSaveError(error));
+    }
+  }
+
+  Future<void> _editType(Map<String, Object?> type) async {
+    final result = await showDialog<_ToolTypeEditorValue>(
+      context: context,
+      builder: (context) => _ToolTypeEditorDialog(
+        strings: s,
+        title: s.t('edit_type'),
+        initialNameDe: '${type['name_de'] ?? ''}',
+        initialNameBg: '${type['name_bg'] ?? ''}',
+        initialNameEn: '${type['name_en'] ?? ''}',
+      ),
+    );
+    if (result == null) return;
+    try {
+      await widget.database.updateType(
+        type['id'] as int,
+        nameDe: result.nameDe,
+        nameBg: result.nameBg,
+        nameEn: result.nameEn,
+        category: '${type['category'] ?? 'Other'}',
+      );
+      await refresh();
+      notify(s.t('type_updated'));
+    } catch (error) {
+      notify(_typeSaveError(error));
+    }
+  }
+
+  String _typeSaveError(Object error) {
+    if (error is StateError && error.message == 'type_exists') {
+      return s.t('type_exists');
+    }
+    if (error is ArgumentError) return s.t('type_required');
+    return '${s.t('error')}: $error';
+  }
+
+  Future<void> _deleteType(Map<String, Object?> type) async {
+    if (type['canonical_key'] == InventoryDatabase.defaultToolTypeKey) {
+      notify(s.t('default_type_protected'));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.delete_outline, color: Color(0xffb33e37)),
+        title: Text(s.t('delete_type')),
+        content: Text(s.t('confirm_delete_type')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xffb33e37),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.t('delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.database.deleteType(type['id'] as int);
+      await refresh();
+      notify(s.t('type_deleted'));
+    } on ToolTypeDeleteException catch (error) {
+      final key = error.code == 'type_in_use'
+          ? 'type_in_use'
+          : error.code == 'default_type'
+          ? 'default_type_protected'
+          : 'error';
+      notify(s.t(key));
+    }
+  }
+
   Future<void> _addCondition() async {
     final de = TextEditingController();
     final bg = TextEditingController();
@@ -1686,6 +1784,77 @@ class _InventoryHomeState extends State<InventoryHome> {
                 onPressed: _addRoom,
                 icon: const Icon(Icons.add),
                 label: Text(s.t('add_room')),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      _SettingsSection(
+        id: 'types',
+        expanded: settingsExpanded['types'] ?? false,
+        onToggle: () => _toggleSettingsSection('types'),
+        icon: Icons.category_outlined,
+        title: s.t('type_management'),
+        subtitle: s.t('type_management_intro'),
+        child: Column(
+          children: [
+            if (types.isEmpty) Text(s.t('empty_types')),
+            for (final type in types)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor:
+                      type['canonical_key'] ==
+                          InventoryDatabase.defaultToolTypeKey
+                      ? Theme.of(context).colorScheme.primaryContainer
+                      : const Color(0xffeceff2),
+                  child: Icon(
+                    type['canonical_key'] ==
+                            InventoryDatabase.defaultToolTypeKey
+                        ? Icons.label_outline_rounded
+                        : Icons.category_outlined,
+                    color:
+                        type['canonical_key'] ==
+                            InventoryDatabase.defaultToolTypeKey
+                        ? Theme.of(context).colorScheme.primary
+                        : const Color(0xff5d6670),
+                  ),
+                ),
+                title: Text(
+                  _localized(type, s.languageCode),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle:
+                    type['canonical_key'] ==
+                        InventoryDatabase.defaultToolTypeKey
+                    ? Text(s.t('default_type'))
+                    : null,
+                trailing: Wrap(
+                  spacing: 0,
+                  children: [
+                    IconButton(
+                      tooltip: s.t('edit'),
+                      onPressed: () => _editType(type),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    if (type['canonical_key'] !=
+                        InventoryDatabase.defaultToolTypeKey)
+                      IconButton(
+                        tooltip: s.t('delete_type'),
+                        onPressed: () => _deleteType(type),
+                        color: const Color(0xffb33e37),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                  ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _addType,
+                icon: const Icon(Icons.add),
+                label: Text(s.t('add_type')),
               ),
             ),
           ],
@@ -2702,6 +2871,98 @@ class _DialogFormBodyState extends State<_DialogFormBody> {
         ),
       ),
     ),
+  );
+}
+
+class _ToolTypeEditorValue {
+  const _ToolTypeEditorValue(this.nameDe, this.nameBg, this.nameEn);
+
+  final String nameDe;
+  final String nameBg;
+  final String nameEn;
+}
+
+class _ToolTypeEditorDialog extends StatefulWidget {
+  const _ToolTypeEditorDialog({
+    required this.strings,
+    required this.title,
+    this.initialNameDe = '',
+    this.initialNameBg = '',
+    this.initialNameEn = '',
+  });
+
+  final AppStrings strings;
+  final String title;
+  final String initialNameDe;
+  final String initialNameBg;
+  final String initialNameEn;
+
+  @override
+  State<_ToolTypeEditorDialog> createState() => _ToolTypeEditorDialogState();
+}
+
+class _ToolTypeEditorDialogState extends State<_ToolTypeEditorDialog> {
+  late final nameDe = TextEditingController(text: widget.initialNameDe);
+  late final nameBg = TextEditingController(text: widget.initialNameBg);
+  late final nameEn = TextEditingController(text: widget.initialNameEn);
+
+  @override
+  void dispose() {
+    nameDe.dispose();
+    nameBg.dispose();
+    nameEn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: _DialogFormBody(
+      maxHeightFactor: .55,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: nameDe,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('tool_type_de'),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: nameBg,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('tool_type_bg'),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: nameEn,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('tool_type_en'),
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(widget.strings.t('cancel')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(
+          context,
+          _ToolTypeEditorValue(
+            nameDe.text.trim(),
+            nameBg.text.trim(),
+            nameEn.text.trim(),
+          ),
+        ),
+        child: Text(widget.strings.t('save')),
+      ),
+    ],
   );
 }
 

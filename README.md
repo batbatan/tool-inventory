@@ -10,7 +10,7 @@ Two Android APKs are provided in [`releases/`](releases/):
 
 | File | First-launch data | Android package |
 | --- | --- | --- |
-| [`tool-inventory-full.apk`](releases/tool-inventory-full.apk) | 245 tools in 24 types, the default room, and its default box | `com.detelina.tools_inventory_app` |
+| [`tool-inventory-full.apk`](releases/tool-inventory-full.apk) | 245 tools in 24 populated types, the default “Unspecified” type, the default room, and its default box | `com.detelina.tools_inventory_app` |
 | [`tool-inventory-empty.apk`](releases/tool-inventory-empty.apk) | No tools or types; includes the default room, default box, and built-in condition values | `com.detelina.tools_inventory_app.empty` |
 
 The app creates its SQLite database on the device on first launch. The full APK starts with the inventory bundled in the app's initial-data routine; the empty APK starts with no tool records. The two variants have separate Android package IDs and can be installed side by side. Data is stored locally and is not synchronized to a server.
@@ -29,7 +29,7 @@ Local copies with the same filename are available at `local_apps/full-database/t
 - Rooms and boxes support notes, favorites, and editable default names. Default rooms and boxes cannot be deleted.
 - Each tool has an independent localized name and unique ID, plus a shared tool type, condition, room, and box. The type determines the icon; tools can share a type without sharing their names. A default box is used unless the user configures named boxes.
 - Add, edit, move, soft-delete, and restore tools. The history records changes; permanently erased tools are not restored.
-- Manage tool types and add custom condition values. “Good” remains the default condition.
+- Add, edit, and delete tool types in Settings. Types in use by tools or history cannot be deleted; “Unspecified” is the protected default type. Add custom condition values; “Good” remains the default condition.
 - Original, type-aware tool illustrations for common hand and power tools.
 - Import CSV, XLSX, and DOCX files; export CSV, XLSX, DOCX, PDF, and a complete JSON backup.
 - Local SQLite storage on Android. No account or network connection is required for inventory use.
