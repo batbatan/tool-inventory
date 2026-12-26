@@ -1,0 +1,105 @@
+# Tool Inventory / Инвентар на инструментите
+
+An offline-first Flutter app for tracking tools, quantities, conditions, and locations across rooms, boxes, and optional buildings.
+
+Приложение с локална база данни за следене на инструменти, количества, състояние и местоположение по помещения, кутии и незадължителни сгради.
+
+## APK downloads
+
+Two Android APKs are provided in [`releases/`](releases/):
+
+| File | First-launch data | Android package |
+| --- | --- | --- |
+| [`tool-inventory-full.apk`](releases/tool-inventory-full.apk) | 245 tools in 24 types, the default room, and its default box | `com.detelina.tools_inventory_app` |
+| [`tool-inventory-empty.apk`](releases/tool-inventory-empty.apk) | No tools or types; includes the default room, default box, and built-in condition values | `com.detelina.tools_inventory_app.empty` |
+
+The app creates its SQLite database on the device on first launch. The full APK starts with the inventory bundled in the app's initial-data routine; the empty APK starts with no tool records. The two variants have separate Android package IDs and can be installed side by side. Data is stored locally and is not synchronized to a server.
+
+## Features
+
+- Bulgarian, German, and English interface. The initial language follows the device language when supported.
+- Four selectable color themes: green, gray, blue, and red.
+- Overview cards for tools, buildings, rooms, and boxes, plus recent activity.
+- Search and filters for tool name, location, box, and condition.
+- Optional buildings with name, address, and notes. Rooms can be assigned to a building or left unassigned.
+- Rooms and boxes support notes, favorites, and editable default names. Default rooms and boxes cannot be deleted.
+- Each tool has a unique ID, type, condition, room, and box. A default box is used unless the user configures named boxes.
+- Add, edit, move, soft-delete, and restore tools. The history records changes; permanently erased tools are not restored.
+- Manage tool types and add custom condition values. “Good” remains the default condition.
+- Original, type-aware tool illustrations for common hand and power tools.
+- Import CSV, XLSX, and DOCX files; export CSV, XLSX, DOCX, PDF, and a complete JSON backup.
+- Local SQLite storage on Android. No account or network connection is required for inventory use.
+
+## Build variants
+
+The standard entry point seeds the bundled initial inventory. `lib/main_empty.dart` uses the same app with initial tool seeding disabled; it still initializes the standard condition list and the required default room and box.
+
+From the project directory, with Flutter and Android Studio's Android SDK configured:
+
+```powershell
+flutter pub get
+flutter build apk --release --flavor full --target lib/main.dart
+Copy-Item build\app\outputs\flutter-apk\app-full-release.apk releases\tool-inventory-full.apk -Force
+
+flutter build apk --release --flavor empty --target lib/main_empty.dart
+Copy-Item build\app\outputs\flutter-apk\app-empty-release.apk releases\tool-inventory-empty.apk -Force
+```
+
+To run a variant from Android Studio, open this folder as a Flutter project, select the `full` or `empty` Android product flavor, and use `lib/main.dart` or `lib/main_empty.dart` as the entry point. From a terminal:
+
+```powershell
+flutter run --flavor full --target lib/main.dart
+flutter run --flavor empty --target lib/main_empty.dart
+```
+
+The full flavor retains the original package ID. The empty flavor adds the `.empty` suffix so it can be installed alongside the full app. Each flavor keeps its own database and preferences.
+
+## Development
+
+Requirements are Flutter with Dart SDK `^3.14.4` and an Android SDK installed through Android Studio. Dependencies are declared in [`pubspec.yaml`](pubspec.yaml).
+
+```powershell
+flutter pub get
+flutter analyze
+flutter test
+```
+
+Main code is organized under `lib/`:
+
+- `lib/main.dart` — app bootstrap, navigation, screens, and shared cards.
+- `lib/main_empty.dart` — empty-inventory app entry point.
+- `lib/data/inventory_database.dart` — SQLite schema, initial data, ID tracking, history, and backup restore.
+- `lib/services/file_transfer.dart` — CSV, Excel, Word, PDF, and JSON backup handling.
+- `lib/l10n/app_strings.dart` — Bulgarian, German, and English strings.
+- `lib/widgets/tool_icon_library.dart` — custom tool icon illustrations.
+
+## Data and backups
+
+The inventory is kept in the app's private SQLite database on the device. Use **Settings → Backup** to create a complete JSON backup and **Settings → Restore** to restore it. CSV/XLSX/DOCX are intended for inventory import and human-readable export; the JSON backup also preserves buildings, rooms, boxes, tool types, conditions, movement history, metadata, and the used-ID register.
+
+The empty APK is empty only on a fresh install. Its database remains local and will retain tools added by the user. Uninstalling an app removes its private database unless the user has exported a backup.
+
+## Signing note
+
+The current release build configuration uses Android Studio's debug signing key so the APKs can be installed directly for evaluation. Configure a private release keystore before distributing through Google Play or publishing a production build; do not commit a signing key to this repository.
+
+---
+
+## Български
+
+### Изтегляне
+
+В папка [`releases/`](releases/) има два APK файла:
+
+- **tool-inventory-full.apk** — при първо стартиране създава началния набор от 245 инструмента и 24 вида, помещението по подразбиране и неговата кутия.
+- **tool-inventory-empty.apk** — започва без инструменти и видове, но създава помещението и кутията по подразбиране, както и стандартните състояния. Може да се инсталира едновременно с пълната версия.
+
+И двете приложения съхраняват данните локално в SQLite. Няма синхронизация със сървър. Пълната версия използва пакетирания начален набор от данни; тя не съдържа последващи промени, направени на отделен телефон.
+
+### Компилация
+
+От главната папка на проекта изпълни командите в секция **Build variants**. За Android Studio избери flavor `full` или `empty` и съответно entry point `lib/main.dart` или `lib/main_empty.dart`.
+
+### Важно за подписването
+
+APK файловете са подписани с локалния debug ключ на Android Studio, за да могат да се инсталират за преглед. За Google Play или официално разпространение трябва да се настрои частен release keystore. Ключът за подписване не трябва да се добавя в публичния репозитори.
