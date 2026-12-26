@@ -1237,62 +1237,132 @@ class _InventoryHomeState extends State<InventoryHome> {
           final roomItems = items
               .where((row) => row['room_id'] == room['id'])
               .length;
+          final buildingName = '${room['building_name'] ?? ''}'.trim();
+          final buildingAddress = '${room['building_address'] ?? ''}'.trim();
+          final notes = '${room['description'] ?? ''}'.trim();
+          final colorScheme = Theme.of(context).colorScheme;
           return Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 8,
-              ),
-              leading: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color(0xffeceff2),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.meeting_room_outlined,
-                  color: Color(0xff5d6670),
-                ),
-              ),
-              title: Text(
-                _roomLabel(room),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(_roomSubtitle(room, roomItems, s)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: s.t('favorite'),
-                    onPressed: () => _toggleRoomFavorite(room),
-                    icon: Icon(
-                      room['is_favorite'] == 1
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      color: room['is_favorite'] == 1
-                          ? const Color(0xffffc107)
-                          : Colors.blueGrey.shade400,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: s.t('edit'),
-                    onPressed: () => _editRoom(room),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  if (room['is_default'] != 1)
-                    IconButton(
-                      tooltip: s.t('delete_room'),
-                      onPressed: () => _deleteRoom(room),
-                      color: const Color(0xffb33e37),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
+            margin: const EdgeInsets.only(bottom: 10),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
               onTap: () => setState(() {
                 roomFilter = room['id'] as int;
                 page = 1;
               }),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.meeting_room_outlined,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            '${room['name'] ?? ''}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    _HistoryLocationLine(
+                      icon: Icons.handyman_outlined,
+                      color: colorScheme.primary,
+                      label: '$roomItems ${s.t('room_summary')}',
+                    ),
+                    if (buildingName.isNotEmpty)
+                      _HistoryLocationLine(
+                        icon: Icons.apartment_outlined,
+                        color: const Color(0xff7654c8),
+                        maxLines: 2,
+                        label:
+                            '${s.t('building')}: $buildingName${buildingAddress.isEmpty ? '' : ' · $buildingAddress'}',
+                      ),
+                    if (notes.isNotEmpty)
+                      _HistoryLocationLine(
+                        icon: Icons.notes_outlined,
+                        color: Colors.blueGrey.shade500,
+                        maxLines: 2,
+                        label: '${s.t('notes')}: $notes',
+                      ),
+                    const SizedBox(height: 5),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: s.t('favorite'),
+                            onPressed: () => _toggleRoomFavorite(room),
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 21,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 40,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              room['is_favorite'] == 1
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              color: room['is_favorite'] == 1
+                                  ? const Color(0xffffc107)
+                                  : Colors.blueGrey.shade400,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: s.t('edit'),
+                            onPressed: () => _editRoom(room),
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 20,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 40,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          if (room['is_default'] != 1)
+                            IconButton(
+                              tooltip: s.t('delete_room'),
+                              onPressed: () => _deleteRoom(room),
+                              color: const Color(0xffb33e37),
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 20,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 40,
+                                height: 40,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           );
         }),
@@ -1890,16 +1960,23 @@ class _HeroPanel extends StatelessWidget {
                     height: 1.35,
                   ),
                 ),
-                const SizedBox(height: 15),
+                const SizedBox(height: 19),
                 OutlinedButton(
                   onPressed: onTap,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     side: BorderSide(
                       color: Colors.white.withValues(alpha: .45),
                     ),
                   ),
-                  child: Text(action),
+                  child: Text(action, maxLines: 1, softWrap: false),
                 ),
               ],
             ),
@@ -2250,11 +2327,13 @@ class _HistoryLocationLine extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.label,
+    this.maxLines = 1,
   });
 
   final IconData icon;
   final Color color;
   final String label;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -2264,7 +2343,11 @@ class _HistoryLocationLine extends StatelessWidget {
         Icon(icon, size: 14, color: color),
         const SizedBox(width: 4),
         Expanded(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Text(
+            label,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     ),
@@ -2540,18 +2623,6 @@ String _boxLabel(Map<String, Object?> box, AppStrings strings) {
   }
   return '$name (${strings.t('default_marker')})';
 }
-
-String _roomSubtitle(
-  Map<String, Object?> room,
-  int toolCount,
-  AppStrings strings,
-) => [
-  '$toolCount ${strings.t('room_summary')}',
-  if ('${room['building_name'] ?? ''}'.trim().isNotEmpty)
-    '${strings.t('building')}: ${room['building_name']}${'${room['building_address'] ?? ''}'.trim().isEmpty ? '' : ' · ${room['building_address']}'}',
-  if ('${room['description'] ?? ''}'.trim().isNotEmpty)
-    '${strings.t('notes')}: ${room['description']}',
-].join('\n');
 
 String _roomLabel(Map<String, Object?> room) {
   final name = (room['name'] ?? '').toString();
