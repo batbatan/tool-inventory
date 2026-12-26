@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/inventory_database.dart';
 import 'l10n/app_strings.dart';
+import 'models/localized_names.dart';
 import 'services/file_transfer.dart';
 import 'widgets/tool_icon_library.dart';
 
@@ -390,6 +391,9 @@ class _InventoryHomeState extends State<InventoryHome> {
     return value.isEmpty ? (row['name_de'] ?? '').toString() : value;
   }
 
+  String typeNameOf(Map<String, Object?> row) =>
+      _localizedTypeName(row, s.languageCode);
+
   String boxOf(Map<String, Object?> row) =>
       _boxLabel({'name': row['box_name'], 'is_default': row['is_default']}, s);
 
@@ -431,7 +435,8 @@ class _InventoryHomeState extends State<InventoryHome> {
         if (date.isBefore(start) || !date.isBefore(endExclusive)) return false;
       }
       final searchable =
-          '${nameOf(row)} ${row['asset_id']} ${row['name_de']} ${row['name_bg']} ${row['name_en']}'
+          '${nameOf(row)} ${typeNameOf(row)} ${row['asset_id']} ${row['name_de']} ${row['name_bg']} ${row['name_en']}'
+                  ' ${row['type_name_de']} ${row['type_name_bg']} ${row['type_name_en']}'
               .toLowerCase();
       return query.isEmpty || searchable.contains(query);
     }).toList();
@@ -855,7 +860,9 @@ class _InventoryHomeState extends State<InventoryHome> {
         conditions: conditions,
         strings: s,
         nameOf: nameOf,
+        typeNameOf: typeNameOf,
         boxOf: boxOf,
+        types: types,
         onChanged: refresh,
         notify: notify,
       ),
@@ -869,7 +876,7 @@ class _InventoryHomeState extends State<InventoryHome> {
       final matchesRoom = roomFilter == null || row['room_id'] == roomFilter;
       final matchesBox = boxFilter == null || row['box_id'] == boxFilter;
       final text =
-          '${nameOf(row)} ${row['name_de']} ${row['name_bg']} ${row['name_en']} ${row['id']} ${row['building_name']} ${row['room_name']} ${row['box_name']}'
+          '${nameOf(row)} ${typeNameOf(row)} ${row['name_de']} ${row['name_bg']} ${row['name_en']} ${row['type_name_de']} ${row['type_name_bg']} ${row['type_name_en']} ${row['id']} ${row['building_name']} ${row['room_name']} ${row['box_name']}'
               .toLowerCase();
       return matchesRoom &&
           matchesBox &&
@@ -1166,6 +1173,7 @@ class _InventoryHomeState extends State<InventoryHome> {
           (row) => _ToolTile(
             row: row,
             name: nameOf(row),
+            typeLabel: '${s.t('tool_type')}: ${typeNameOf(row)}',
             room: [
               '${row['room_name']}',
               if ('${row['building_name'] ?? ''}'.trim().isNotEmpty)
@@ -2098,12 +2106,13 @@ class _ToolTile extends StatelessWidget {
   const _ToolTile({
     required this.row,
     required this.name,
+    required this.typeLabel,
     required this.room,
     required this.box,
     required this.onTap,
   });
   final Map<String, Object?> row;
-  final String name, room, box;
+  final String name, typeLabel, room, box;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
@@ -2143,6 +2152,11 @@ class _ToolTile extends StatelessWidget {
               '${row['id'] ?? ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+            _HistoryLocationLine(
+              icon: Icons.category_outlined,
+              color: const Color(0xff7654c8),
+              label: typeLabel,
             ),
             _HistoryLocationLine(
               icon: Icons.meeting_room_outlined,
@@ -2297,6 +2311,13 @@ class _HistoryTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: Colors.blueGrey.shade600),
             ),
+            if (_localizedTypeName(row, strings.languageCode).isNotEmpty)
+              _HistoryLocationLine(
+                icon: Icons.category_outlined,
+                color: const Color(0xff7654c8),
+                label:
+                    '${strings.t('tool_type')}: ${_localizedTypeName(row, strings.languageCode)}',
+              ),
             if (displayRoom?.isNotEmpty == true)
               _HistoryLocationLine(
                 icon: Icons.meeting_room_outlined,
@@ -3270,22 +3291,42 @@ class _AddToolDialog extends StatefulWidget {
 }
 
 class _AddToolDialogState extends State<_AddToolDialog> {
-  final de = TextEditingController(),
-      bg = TextEditingController(),
-      en = TextEditingController(),
-      category = TextEditingController(),
-      quantity = TextEditingController(text: '1');
+  final assetNameDe = TextEditingController();
+  final assetNameBg = TextEditingController();
+  final assetNameEn = TextEditingController();
+  final typeName = TextEditingController();
+  final quantity = TextEditingController(text: '1');
   int? typeId;
   late int roomId = widget.rooms.first['id'] as int;
   List<Map<String, Object?>> boxes = [];
   int? boxId;
   bool newType = false;
   bool busy = false;
+  bool nameTouched = false;
+  String? errorMessage;
+
   @override
   void initState() {
     super.initState();
-    if (widget.types.isNotEmpty) typeId = widget.types.first['id'] as int;
+    if (widget.types.isNotEmpty) {
+      typeId = widget.types.first['id'] as int;
+      _fillAssetNameFromType(widget.types.first);
+    } else {
+      newType = true;
+    }
     loadBoxes();
+  }
+
+  void _fillAssetNameFromType(Map<String, Object?> type) {
+    if (nameTouched) return;
+    final names = LocalizedNames.complete(
+      de: '${type['name_de'] ?? ''}',
+      bg: '${type['name_bg'] ?? ''}',
+      en: '${type['name_en'] ?? ''}',
+    );
+    assetNameDe.text = names[0];
+    assetNameBg.text = names[1];
+    assetNameEn.text = names[2];
   }
 
   Future<void> loadBoxes() async {
@@ -3304,6 +3345,16 @@ class _AddToolDialogState extends State<_AddToolDialog> {
   }
 
   @override
+  void dispose() {
+    assetNameDe.dispose();
+    assetNameBg.dispose();
+    assetNameEn.dispose();
+    typeName.dispose();
+    quantity.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = widget.strings;
     return AlertDialog(
@@ -3314,10 +3365,42 @@ class _AddToolDialogState extends State<_AddToolDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  s.t('asset_name'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              _field(
+                assetNameDe,
+                s.t('asset_name_de'),
+                onChanged: (_) => setState(() {
+                  nameTouched = true;
+                  errorMessage = null;
+                }),
+              ),
+              _field(
+                assetNameBg,
+                s.t('asset_name_bg'),
+                onChanged: (_) => setState(() {
+                  nameTouched = true;
+                  errorMessage = null;
+                }),
+              ),
+              _field(
+                assetNameEn,
+                s.t('asset_name_en'),
+                onChanged: (_) => setState(() {
+                  nameTouched = true;
+                  errorMessage = null;
+                }),
+              ),
+              const SizedBox(height: 12),
               if (!newType && widget.types.isNotEmpty)
                 DropdownButtonFormField<int>(
                   value: typeId,
-                  decoration: InputDecoration(labelText: s.t('existing_type')),
+                  decoration: InputDecoration(labelText: s.t('tool_type')),
                   items: widget.types
                       .map(
                         (row) => DropdownMenuItem(
@@ -3326,14 +3409,28 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                         ),
                       )
                       .toList(),
-                  onChanged: (value) => setState(() => typeId = value),
+                  onChanged: (value) => setState(() {
+                    typeId = value;
+                    errorMessage = null;
+                    final selected = widget.types
+                        .where((row) => row['id'] == value)
+                        .firstOrNull;
+                    if (selected != null) _fillAssetNameFromType(selected);
+                  }),
                 ),
-              if (newType || widget.types.isEmpty) ...[
-                _field(de, s.t('name_de')),
-                _field(bg, s.t('name_bg')),
-                _field(en, s.t('name_en')),
-                _field(category, s.t('category')),
-              ],
+              if (newType || widget.types.isEmpty)
+                _field(
+                  typeName,
+                  s.t('tool_type'),
+                  onChanged: (value) {
+                    setState(() => errorMessage = null);
+                    if (!nameTouched && value.trim().isNotEmpty) {
+                      assetNameDe.text = value;
+                      assetNameBg.text = value;
+                      assetNameEn.text = value;
+                    }
+                  },
+                ),
               if (widget.types.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -3342,14 +3439,40 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                       newType = !newType;
                       if (newType) {
                         typeId = null;
+                        typeName.clear();
                       } else {
                         typeId = widget.types.first['id'] as int;
+                        _fillAssetNameFromType(widget.types.first);
                       }
+                      errorMessage = null;
                     }),
                     icon: Icon(newType ? Icons.list_alt : Icons.add),
                     label: Text(
                       newType ? s.t('existing_type') : s.t('new_type'),
                     ),
+                  ),
+                ),
+              if (errorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          errorMessage!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               _field(quantity, s.t('quantity'), keyboard: TextInputType.number),
@@ -3412,29 +3535,37 @@ class _AddToolDialogState extends State<_AddToolDialog> {
     TextEditingController controller,
     String label, {
     TextInputType keyboard = TextInputType.text,
+    ValueChanged<String>? onChanged,
   }) => Padding(
     padding: const EdgeInsets.only(top: 9),
     child: TextField(
       controller: controller,
       keyboardType: keyboard,
+      onChanged: onChanged,
       decoration: InputDecoration(labelText: label),
     ),
   );
   Future<void> save() async {
+    final typeText = typeName.text.trim();
+    if ((newType || widget.types.isEmpty) && typeText.isEmpty) {
+      setState(() => errorMessage = widget.strings.t('type_required'));
+      return;
+    }
+    final names = LocalizedNames.complete(
+      de: assetNameDe.text,
+      bg: assetNameBg.text,
+      en: assetNameEn.text,
+      fallback: typeText,
+    );
+    if (names.first.isEmpty) {
+      setState(() => errorMessage = widget.strings.t('name_required'));
+      return;
+    }
     setState(() => busy = true);
     try {
       var selectedType = typeId;
       if (newType || widget.types.isEmpty) {
-        if (de.text.trim().isEmpty) {
-          throw StateError(widget.strings.t('name_de'));
-        }
-        selectedType = await widget.db.addType(
-          nameDe: de.text,
-          nameBg: bg.text,
-          nameEn: en.text,
-          category: category.text.isEmpty ? 'Other' : category.text,
-          unit: 'piece',
-        );
+        selectedType = await widget.db.findOrCreateType(typeText);
       }
       if (selectedType == null || boxId == null) {
         throw StateError(widget.strings.t('select_box'));
@@ -3444,12 +3575,14 @@ class _AddToolDialogState extends State<_AddToolDialog> {
         roomId: roomId,
         boxId: boxId!,
         quantity: int.tryParse(quantity.text) ?? 1,
+        nameDe: names[0],
+        nameBg: names[1],
+        nameEn: names[2],
       );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
+        setState(() => errorMessage = error.toString());
       }
     }
     if (mounted) setState(() => busy = false);
@@ -3461,18 +3594,20 @@ class _ToolDetailsDialog extends StatefulWidget {
     required this.db,
     required this.row,
     required this.rooms,
+    required this.types,
     required this.conditions,
     required this.strings,
     required this.nameOf,
+    required this.typeNameOf,
     required this.boxOf,
     required this.onChanged,
     required this.notify,
   });
   final InventoryDatabase db;
   final Map<String, Object?> row;
-  final List<Map<String, Object?>> rooms, conditions;
+  final List<Map<String, Object?>> rooms, types, conditions;
   final AppStrings strings;
-  final String Function(Map<String, Object?>) nameOf, boxOf;
+  final String Function(Map<String, Object?>) nameOf, typeNameOf, boxOf;
   final Future<void> Function() onChanged;
   final void Function(String) notify;
   @override
@@ -3490,19 +3625,32 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
   late final nameEn = TextEditingController(
     text: '${widget.row['name_en'] ?? ''}',
   );
-  late final category = TextEditingController(
-    text: '${widget.row['category'] ?? ''}',
-  );
+  final customType = TextEditingController();
+  int? typeId;
   late String condition = '${widget.row['condition'] ?? 'good'}';
   List<Map<String, Object?>> boxes = [];
   late int roomId = widget.row['room_id'] as int;
   late int boxId = widget.row['box_id'] as int;
   bool moving = false;
   bool busy = false;
+  bool newType = false;
+  String? errorMessage;
+
   @override
   void initState() {
     super.initState();
+    typeId = widget.row['type_id'] as int;
     loadBoxes();
+  }
+
+  @override
+  void dispose() {
+    note.dispose();
+    nameDe.dispose();
+    nameBg.dispose();
+    nameEn.dispose();
+    customType.dispose();
+    super.dispose();
   }
 
   Future<void> loadBoxes() async {
@@ -3536,6 +3684,10 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              Text(
+                '${s.t('tool_type')}: ${widget.typeNameOf(widget.row)}',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
               const SizedBox(height: 7),
               SelectableText('${s.t('id_label')}: ${widget.row['id']}'),
               const SizedBox(height: 14),
@@ -3558,11 +3710,60 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
                     setState(() => condition = value ?? condition),
               ),
               const SizedBox(height: 10),
-              _detailField(nameDe, s.t('name_de')),
-              _detailField(nameBg, s.t('name_bg')),
-              _detailField(nameEn, s.t('name_en')),
-              _detailField(category, s.t('category')),
+              _detailField(nameDe, s.t('asset_name_de')),
+              _detailField(nameBg, s.t('asset_name_bg')),
+              _detailField(nameEn, s.t('asset_name_en')),
+              if (!newType && widget.types.isNotEmpty)
+                DropdownButtonFormField<int>(
+                  initialValue: widget.types.any((row) => row['id'] == typeId)
+                      ? typeId
+                      : null,
+                  decoration: InputDecoration(labelText: s.t('tool_type')),
+                  items: widget.types
+                      .map(
+                        (row) => DropdownMenuItem<int>(
+                          value: row['id'] as int,
+                          child: Text(_localized(row, s.languageCode)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => setState(() {
+                    typeId = value;
+                    errorMessage = null;
+                  }),
+                ),
+              if (newType) _detailField(customType, s.t('tool_type')),
+              if (widget.types.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() {
+                      newType = !newType;
+                      if (newType) {
+                        typeId = null;
+                        customType.clear();
+                      } else {
+                        typeId = widget.row['type_id'] as int;
+                      }
+                      errorMessage = null;
+                    }),
+                    icon: Icon(newType ? Icons.list_alt : Icons.add),
+                    label: Text(
+                      newType ? s.t('existing_type') : s.t('new_type'),
+                    ),
+                  ),
+                ),
               _detailField(note, s.t('note'), lines: 2),
+              if (errorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    errorMessage!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -3646,20 +3847,37 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
   );
 
   Future<void> save() async {
-    setState(() => busy = true);
+    final names = LocalizedNames.complete(
+      de: nameDe.text,
+      bg: nameBg.text,
+      en: nameEn.text,
+    );
+    if (names.first.isEmpty) {
+      setState(() => errorMessage = widget.strings.t('name_required'));
+      return;
+    }
+    if (newType && customType.text.trim().isEmpty) {
+      setState(() => errorMessage = widget.strings.t('type_required'));
+      return;
+    }
+    setState(() {
+      busy = true;
+      errorMessage = null;
+    });
     try {
-      if (nameDe.text.trim().isEmpty) {
-        throw StateError(widget.strings.t('name_de'));
+      var selectedTypeId = typeId;
+      if (newType) {
+        selectedTypeId = await widget.db.findOrCreateType(customType.text);
       }
-      await widget.db.updateType(
-        widget.row['type_id'] as int,
-        nameDe: nameDe.text,
-        nameBg: nameBg.text,
-        nameEn: nameEn.text,
-        category: category.text,
-      );
+      if (selectedTypeId == null) {
+        throw StateError(widget.strings.t('type_required'));
+      }
       await widget.db.updateAsset(
         '${widget.row['id']}',
+        typeId: selectedTypeId,
+        nameDe: names[0],
+        nameBg: names[1],
+        nameEn: names[2],
         condition: condition,
         note: note.text,
       );
@@ -3672,7 +3890,9 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
         moving ? widget.strings.t('move_summary') : widget.strings.t('updated'),
       );
     } catch (error) {
-      widget.notify('${widget.strings.t('error')}: $error');
+      if (mounted) {
+        setState(() => errorMessage = '${widget.strings.t('error')}: $error');
+      }
     }
     if (mounted) setState(() => busy = false);
   }
@@ -3714,4 +3934,26 @@ String _localized(Map<String, Object?> row, String language) {
   };
   final value = (row[key] ?? '').toString();
   return value.isEmpty ? (row['name_de'] ?? '').toString() : value;
+}
+
+String _localizedTypeName(Map<String, Object?> row, String language) {
+  final key = switch (language) {
+    'bg' => 'type_name_bg',
+    'de' => 'type_name_de',
+    _ => 'type_name_en',
+  };
+  final selected = (row[key] ?? '').toString().trim();
+  if (selected.isNotEmpty) return selected;
+  for (final fallbackKey in const [
+    'type_name_de',
+    'type_name_bg',
+    'type_name_en',
+    'name_de',
+    'name_bg',
+    'name_en',
+  ]) {
+    final fallback = (row[fallbackKey] ?? '').toString().trim();
+    if (fallback.isNotEmpty) return fallback;
+  }
+  return '';
 }

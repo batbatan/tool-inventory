@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/import_models.dart';
+import '../models/localized_names.dart';
 
 class InventoryDatabase {
   InventoryDatabase._(this.db, this.preferences);
@@ -41,7 +42,7 @@ class InventoryDatabase {
 
     final database = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await db.execute('''
@@ -92,6 +93,9 @@ class InventoryDatabase {
           CREATE TABLE assets (
             id TEXT PRIMARY KEY,
             type_id INTEGER NOT NULL REFERENCES tool_types(id),
+            name_de TEXT NOT NULL DEFAULT '',
+            name_bg TEXT NOT NULL DEFAULT '',
+            name_en TEXT NOT NULL DEFAULT '',
             room_id INTEGER NOT NULL REFERENCES rooms(id),
             box_id INTEGER NOT NULL REFERENCES boxes(id),
             condition TEXT NOT NULL DEFAULT 'good',
@@ -203,6 +207,38 @@ class InventoryDatabase {
             UPDATE rooms SET name = 'Default room'
             WHERE is_default = 1 AND name = '03.12 PI'
               AND NOT EXISTS (SELECT 1 FROM rooms WHERE name = 'Default room')
+          ''');
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            "ALTER TABLE assets ADD COLUMN name_de TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE assets ADD COLUMN name_bg TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE assets ADD COLUMN name_en TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute('''
+            UPDATE assets
+            SET name_de = COALESCE(
+              NULLIF((SELECT name_de FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_bg FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_en FROM tool_types WHERE id = assets.type_id), ''),
+              'Tool'
+            ),
+            name_bg = COALESCE(
+              NULLIF((SELECT name_bg FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_de FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_en FROM tool_types WHERE id = assets.type_id), ''),
+              'Tool'
+            ),
+            name_en = COALESCE(
+              NULLIF((SELECT name_en FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_de FROM tool_types WHERE id = assets.type_id), ''),
+              NULLIF((SELECT name_bg FROM tool_types WHERE id = assets.type_id), ''),
+              'Tool'
+            )
           ''');
         }
       },
@@ -399,6 +435,9 @@ class InventoryDatabase {
           await txn.insert('assets', {
             'id': assetId,
             'type_id': typeId,
+            'name_de': item.de,
+            'name_bg': item.bg,
+            'name_en': item.en,
             'room_id': roomId,
             'box_id': boxId,
             'condition': 'good',
@@ -500,7 +539,9 @@ class InventoryDatabase {
 
   Future<List<Map<String, Object?>>> inventory() => db.rawQuery('''
     SELECT a.id, a.type_id, a.room_id, a.box_id, a.condition, a.note,
-      a.created_at, t.name_de, t.name_bg, t.name_en, t.category, t.unit,
+      a.name_de, a.name_bg, a.name_en, a.created_at,
+      t.name_de AS type_name_de, t.name_bg AS type_name_bg,
+      t.name_en AS type_name_en, t.category, t.unit,
       r.name AS room_name, r.building_id, bl.name AS building_name,
       bl.address AS building_address,
       b.name AS box_name, b.is_default,
@@ -513,7 +554,7 @@ class InventoryDatabase {
     JOIN boxes b ON b.id = a.box_id
     LEFT JOIN tool_conditions c ON c.code = a.condition
     WHERE a.deleted_at IS NULL AND t.archived_at IS NULL
-    ORDER BY t.name_de COLLATE NOCASE, a.id
+    ORDER BY t.name_de COLLATE NOCASE, a.name_de COLLATE NOCASE, a.id
   ''');
 
   Future<List<Map<String, Object?>>> types() => db.rawQuery('''
@@ -559,7 +600,12 @@ class InventoryDatabase {
   );
 
   Future<List<Map<String, Object?>>> movementHistory() => db.rawQuery('''
-    SELECT m.*, t.name_de, t.name_bg, t.name_en, r1.name AS from_room,
+    SELECT m.*,
+      COALESCE(NULLIF(a.name_de, ''), t.name_de) AS name_de,
+      COALESCE(NULLIF(a.name_bg, ''), t.name_bg) AS name_bg,
+      COALESCE(NULLIF(a.name_en, ''), t.name_en) AS name_en,
+      t.name_de AS type_name_de, t.name_bg AS type_name_bg,
+      t.name_en AS type_name_en, r1.name AS from_room,
       r1.is_default AS from_room_default,
       bl1.name AS from_building,
       b1.name AS from_box, b1.is_default AS from_box_default,
@@ -836,14 +882,40 @@ class InventoryDatabase {
     required String category,
     required String unit,
   }) async {
+    final names = LocalizedNames.complete(de: nameDe, bg: nameBg, en: nameEn);
+    if (names.first.isEmpty) throw ArgumentError('A type name is required.');
     return db.insert('tool_types', {
-      'name_de': nameDe.trim(),
-      'name_bg': nameBg.trim(),
-      'name_en': nameEn.trim(),
+      'name_de': names[0],
+      'name_bg': names[1],
+      'name_en': names[2],
       'category': category.trim(),
       'unit': unit,
-      'canonical_key': _canonical(nameDe),
+      'canonical_key': _canonical(names[0]),
     });
+  }
+
+  Future<int> findOrCreateType(
+    String name, {
+    String category = 'Other',
+    String unit = 'piece',
+  }) async {
+    final value = name.trim();
+    if (value.isEmpty) throw ArgumentError('A type name is required.');
+    final canonical = _canonical(value);
+    final matches = await db.query(
+      'tool_types',
+      where: 'canonical_key = ? OR LOWER(name_de) = LOWER(?) OR LOWER(name_bg) = LOWER(?) OR LOWER(name_en) = LOWER(?)',
+      whereArgs: [canonical, value, value, value],
+      limit: 1,
+    );
+    if (matches.isNotEmpty) return matches.first['id'] as int;
+    return addType(
+      nameDe: value,
+      nameBg: value,
+      nameEn: value,
+      category: category,
+      unit: unit,
+    );
   }
 
   Future<void> updateType(
@@ -853,14 +925,16 @@ class InventoryDatabase {
     required String nameEn,
     required String category,
   }) async {
+    final names = LocalizedNames.complete(de: nameDe, bg: nameBg, en: nameEn);
+    if (names.first.isEmpty) throw ArgumentError('A type name is required.');
     await db.update(
       'tool_types',
       {
-        'name_de': nameDe.trim(),
-        'name_bg': nameBg.trim(),
-        'name_en': nameEn.trim(),
+        'name_de': names[0],
+        'name_bg': names[1],
+        'name_en': names[2],
         'category': category.trim(),
-        'canonical_key': _canonical(nameDe),
+        'canonical_key': _canonical(names[0]),
       },
       where: 'id = ?',
       whereArgs: [id],
@@ -872,6 +946,9 @@ class InventoryDatabase {
     required int roomId,
     required int boxId,
     required int quantity,
+    String nameDe = '',
+    String nameBg = '',
+    String nameEn = '',
     String note = '',
   }) async {
     if (quantity < 1) throw ArgumentError('Quantity must be positive');
@@ -888,12 +965,31 @@ class InventoryDatabase {
           'The selected box does not belong to the selected room.',
         );
       }
+      final typeRows = await txn.query(
+        'tool_types',
+        columns: ['name_de', 'name_bg', 'name_en'],
+        where: 'id = ?',
+        whereArgs: [typeId],
+        limit: 1,
+      );
+      if (typeRows.isEmpty) throw StateError('Tool type not found.');
+      final type = typeRows.first;
+      final names = LocalizedNames.complete(
+        de: nameDe,
+        bg: nameBg,
+        en: nameEn,
+        fallback:
+            '${type['name_de'] ?? type['name_bg'] ?? type['name_en'] ?? ''}',
+      );
       final ids = <String>[];
       for (var index = 0; index < quantity; index++) {
         final id = await _nextId(txn);
         await txn.insert('assets', {
           'id': id,
           'type_id': typeId,
+          'name_de': names[0],
+          'name_bg': names[1],
+          'name_en': names[2],
           'room_id': roomId,
           'box_id': boxId,
           'condition': 'good',
@@ -1059,11 +1155,33 @@ class InventoryDatabase {
           }
         }
 
-        final key = _canonical(row.name);
+        final typeFallback =
+            [
+                  row.typeName,
+                  row.typeNameDe,
+                  row.typeNameBg,
+                  row.typeNameEn,
+                  row.name,
+                ]
+                .map((value) => value.trim())
+                .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+        final typeNames = LocalizedNames.complete(
+          de: row.typeNameDe,
+          bg: row.typeNameBg,
+          en: row.typeNameEn,
+          fallback: typeFallback,
+        );
+        final itemNames = LocalizedNames.complete(
+          de: row.nameDe,
+          bg: row.nameBg,
+          en: row.nameEn,
+          fallback: row.name,
+        );
+        final key = _canonical(typeNames[0]);
         final existingType = await txn.query(
           'tool_types',
-          where: 'canonical_key = ?',
-          whereArgs: [key],
+          where: 'canonical_key = ? OR LOWER(name_de) = LOWER(?) OR LOWER(name_bg) = LOWER(?) OR LOWER(name_en) = LOWER(?)',
+          whereArgs: [key, typeFallback, typeFallback, typeFallback],
           limit: 1,
         );
         final int typeId;
@@ -1071,15 +1189,15 @@ class InventoryDatabase {
           typeId = existingType.first['id'] as int;
           final oldBg = (existingType.first['name_bg'] as String?) ?? '';
           final oldEn = (existingType.first['name_en'] as String?) ?? '';
-          if ((oldBg.isEmpty && row.nameBg.isNotEmpty) ||
-              (oldEn.isEmpty && row.nameEn.isNotEmpty)) {
+          if ((oldBg.isEmpty && typeNames[1].isNotEmpty) ||
+              (oldEn.isEmpty && typeNames[2].isNotEmpty)) {
             await txn.update(
               'tool_types',
               {
-                if (oldBg.isEmpty && row.nameBg.isNotEmpty)
-                  'name_bg': row.nameBg,
-                if (oldEn.isEmpty && row.nameEn.isNotEmpty)
-                  'name_en': row.nameEn,
+                if (oldBg.isEmpty && typeNames[1].isNotEmpty)
+                  'name_bg': typeNames[1],
+                if (oldEn.isEmpty && typeNames[2].isNotEmpty)
+                  'name_en': typeNames[2],
               },
               where: 'id = ?',
               whereArgs: [typeId],
@@ -1088,9 +1206,9 @@ class InventoryDatabase {
           }
         } else {
           typeId = await txn.insert('tool_types', {
-            'name_de': row.name.trim(),
-            'name_bg': row.nameBg.trim(),
-            'name_en': row.nameEn.trim(),
+            'name_de': typeNames[0],
+            'name_bg': typeNames[1],
+            'name_en': typeNames[2],
             'category': row.category.trim().isEmpty
                 ? 'Other'
                 : row.category.trim(),
@@ -1126,6 +1244,9 @@ class InventoryDatabase {
           await txn.insert('assets', {
             'id': id,
             'type_id': typeId,
+            'name_de': itemNames[0],
+            'name_bg': itemNames[1],
+            'name_en': itemNames[2],
             'room_id': roomId,
             'box_id': boxId,
             'condition': 'good',
@@ -1254,30 +1375,54 @@ class InventoryDatabase {
 
   Future<void> updateAsset(
     String id, {
+    int? typeId,
+    String? nameDe,
+    String? nameBg,
+    String? nameEn,
     required String condition,
     required String note,
   }) async {
     await db.transaction((txn) async {
       final assets = await txn.query(
         'assets',
-        columns: ['type_id', 'room_id', 'box_id'],
+        columns: [
+          'type_id',
+          'name_de',
+          'name_bg',
+          'name_en',
+          'room_id',
+          'box_id',
+        ],
         where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [id],
         limit: 1,
       );
       if (assets.isEmpty) throw StateError('Active inventory item not found.');
       final asset = assets.first;
+      final selectedTypeId = typeId ?? asset['type_id'] as int;
+      final names = LocalizedNames.complete(
+        de: nameDe ?? '${asset['name_de'] ?? ''}',
+        bg: nameBg ?? '${asset['name_bg'] ?? ''}',
+        en: nameEn ?? '${asset['name_en'] ?? ''}',
+      );
       final roomId = asset['room_id'] as int;
       final boxId = asset['box_id'] as int;
       await txn.update(
         'assets',
-        {'condition': condition, 'note': note.trim()},
+        {
+          'type_id': selectedTypeId,
+          'name_de': names[0],
+          'name_bg': names[1],
+          'name_en': names[2],
+          'condition': condition,
+          'note': note.trim(),
+        },
         where: 'id = ? AND deleted_at IS NULL',
         whereArgs: [id],
       );
       await txn.insert('movements', {
         'asset_id': id,
-        'type_id': asset['type_id'],
+        'type_id': selectedTypeId,
         'action': 'edited',
         'from_room_id': roomId,
         'from_box_id': boxId,
@@ -1432,7 +1577,7 @@ class InventoryDatabase {
   Future<Map<String, Object?>> exportBundle() async {
     final meta = await db.query('metadata');
     return {
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'exportedAt': DateTime.now().toIso8601String(),
       'buildings': await db.query('buildings'),
       'rooms': await db.query('rooms'),
@@ -1447,8 +1592,8 @@ class InventoryDatabase {
   }
 
   Future<void> restoreBundle(Map<String, Object?> bundle) async {
-    final schemaVersion = bundle['schemaVersion'];
-    if (schemaVersion != 1 && schemaVersion != 2) {
+    final schemaVersion = (bundle['schemaVersion'] as num?)?.toInt() ?? 1;
+    if (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3) {
       throw const FormatException('Unsupported backup version.');
     }
     List<Map<String, Object?>> list(String key) {
@@ -1459,13 +1604,32 @@ class InventoryDatabase {
       return value.map((row) => Map<String, Object?>.from(row as Map)).toList();
     }
 
-    final buildings = schemaVersion == 2
+    final buildings = schemaVersion >= 2
         ? list('buildings')
         : <Map<String, Object?>>[];
     final rooms = list('rooms');
     final boxes = list('boxes');
     final types = list('toolTypes');
-    final assets = list('assets');
+    final rawAssets = list('assets');
+    final typesById = {for (final type in types) type['id']: type};
+    final assets = rawAssets.map((asset) {
+      final type = typesById[asset['type_id']];
+      final fallback = type == null
+          ? ''
+          : '${type['name_de'] ?? type['name_bg'] ?? type['name_en'] ?? ''}';
+      final names = LocalizedNames.complete(
+        de: '${asset['name_de'] ?? ''}',
+        bg: '${asset['name_bg'] ?? ''}',
+        en: '${asset['name_en'] ?? ''}',
+        fallback: fallback,
+      );
+      return {
+        ...asset,
+        'name_de': names[0],
+        'name_bg': names[1],
+        'name_en': names[2],
+      };
+    }).toList();
     final movements = list('movements');
     final batches = list('importBatches');
     final meta = Map<String, Object?>.from(

@@ -30,7 +30,6 @@ android {
         create("empty") {
             dimension = "inventory"
             applicationIdSuffix = ".empty"
-            versionNameSuffix = "-empty"
         }
     }
 

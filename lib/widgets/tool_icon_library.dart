@@ -62,9 +62,9 @@ class ToolIconLibrary {
 
   static ToolIconKind? resolve(Map<String, Object?> tool) {
     final text = [
-      tool['name_de'],
-      tool['name_bg'],
-      tool['name_en'],
+      tool['type_name_de'] ?? tool['name_de'],
+      tool['type_name_bg'] ?? tool['name_bg'],
+      tool['type_name_en'] ?? tool['name_en'],
       tool['category'],
     ].whereType<String>().join(' ').toLowerCase();
 

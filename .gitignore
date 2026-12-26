@@ -30,6 +30,7 @@
 .pub-cache/
 .pub/
 /build/
+/local_apps/
 android/local.properties
 android/key.properties
 *.jks

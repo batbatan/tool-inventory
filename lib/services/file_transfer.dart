@@ -258,12 +258,63 @@ class FileTransferService {
       'name',
       'tool',
       'toolname',
+      'assetname',
       'werkzeug',
       'bezeichnung',
       'instrument',
       'originalname',
       'име',
       'инструмент',
+    ]);
+    final nameDeIndex = _findHeader(first, const [
+      'assetnamede',
+      'toolnamede',
+      'namede',
+      'toolnamegerman',
+      'werkzeugnamedeutsch',
+      'именаинструментанемски',
+    ]);
+    final nameBgIndex = _findHeader(first, const [
+      'assetnamebg',
+      'toolnamebg',
+      'namebg',
+      'toolnamebulgarian',
+      'именаинструментабългарски',
+    ]);
+    final nameEnIndex = _findHeader(first, const [
+      'assetnameen',
+      'toolnameen',
+      'nameen',
+      'toolnameenglish',
+      'именаинструментаанглийски',
+    ]);
+    final typeNameIndex = _findHeader(first, const [
+      'tooltype',
+      'type',
+      'toolkind',
+      'werkzeugtyp',
+      'werkzeugart',
+      'типнаинструмента',
+      'тип',
+    ]);
+    final typeNameDeIndex = _findHeader(first, const [
+      'tooltypede',
+      'typenamede',
+      'tooltypegerman',
+      'werkzeugtypdeutsch',
+      'типнаинструментанемски',
+    ]);
+    final typeNameBgIndex = _findHeader(first, const [
+      'tooltypebg',
+      'typenamebg',
+      'tooltypebulgarian',
+      'типнаинструментабългарски',
+    ]);
+    final typeNameEnIndex = _findHeader(first, const [
+      'tooltypeen',
+      'typenameen',
+      'tooltypeenglish',
+      'типнаинструментаанглийски',
     ]);
     final quantityIndex = _findHeader(first, const [
       'quantity',
@@ -324,17 +375,38 @@ class FileTransferService {
       'unitofmeasure',
       'мернаединица',
     ]);
-    final hasHeader = nameIndex >= 0 || quantityIndex >= 0 || idIndex >= 0;
+    final hasHeader =
+        nameIndex >= 0 ||
+        nameDeIndex >= 0 ||
+        nameBgIndex >= 0 ||
+        nameEnIndex >= 0 ||
+        typeNameIndex >= 0 ||
+        typeNameDeIndex >= 0 ||
+        quantityIndex >= 0 ||
+        idIndex >= 0;
     final start = hasHeader ? 1 : 0;
     final result = <ImportRow>[];
     for (var index = start; index < nonEmpty.length; index++) {
       final row = nonEmpty[index];
       final cells = row.map((value) => value.trim()).toList();
-      final resolvedNameIndex = nameIndex >= 0 ? nameIndex : 0;
-      if (resolvedNameIndex >= cells.length ||
-          cells[resolvedNameIndex].isEmpty) {
-        continue;
-      }
+      String valueAt(int? cellIndex) =>
+          cellIndex != null && cellIndex >= 0 && cellIndex < cells.length
+          ? cells[cellIndex]
+          : '';
+      final nameDe = valueAt(nameDeIndex);
+      final nameBg = valueAt(nameBgIndex);
+      final nameEn = valueAt(nameEnIndex);
+      final name = [
+        valueAt(nameIndex >= 0 ? nameIndex : null),
+        nameDe,
+        nameBg,
+        nameEn,
+      ].firstWhere((value) => value.trim().isNotEmpty, orElse: () => '');
+      if (name.isEmpty) continue;
+      final typeName = valueAt(typeNameIndex >= 0 ? typeNameIndex : null);
+      final typeNameDe = valueAt(typeNameDeIndex);
+      final typeNameBg = valueAt(typeNameBgIndex);
+      final typeNameEn = valueAt(typeNameEnIndex);
       var qty = 1;
       if (quantityIndex >= 0 && quantityIndex < cells.length) {
         qty = _quantity(cells[quantityIndex]);
@@ -352,11 +424,6 @@ class FileTransferService {
           }
         }
       }
-      String valueAt(int? cellIndex) =>
-          cellIndex != null && cellIndex >= 0 && cellIndex < cells.length
-          ? cells[cellIndex]
-          : '';
-      final name = valueAt(nameIndex >= 0 ? nameIndex : resolvedNameIndex);
       if (const {
         'gesamtbestand',
         'gesamtinventar',
@@ -367,16 +434,29 @@ class FileTransferService {
       }.contains(_headerKey(name))) {
         continue;
       }
-      final rawUnit = valueAt(unitIndex >= 0 ? unitIndex : -1).toLowerCase();
+      final typeForUnit = [
+        typeName,
+        typeNameDe,
+        typeNameBg,
+        typeNameEn,
+      ].firstWhere((value) => value.trim().isNotEmpty, orElse: () => name);
+      final rawUnit = valueAt(unitIndex >= 0 ? unitIndex : null).toLowerCase();
       final unit =
           rawUnit.contains('set') ||
               rawUnit.contains('satz') ||
-              name.toLowerCase().contains('im set')
+              typeForUnit.toLowerCase().contains('im set')
           ? 'set'
           : 'piece';
       result.add(
         ImportRow(
           name: name,
+          nameDe: nameDe,
+          nameBg: nameBg,
+          nameEn: nameEn,
+          typeName: typeName,
+          typeNameDe: typeNameDe,
+          typeNameBg: typeNameBg,
+          typeNameEn: typeNameEn,
           quantity: qty,
           category: valueAt(categoryIndex >= 0 ? categoryIndex : -1),
           unit: unit,
@@ -451,7 +531,12 @@ class FileTransferService {
   ) {
     final headers = [
       strings.t('id_label'),
-      strings.t('name'),
+      strings.t('asset_name_de'),
+      strings.t('asset_name_bg'),
+      strings.t('asset_name_en'),
+      strings.t('tool_type_de'),
+      strings.t('tool_type_bg'),
+      strings.t('tool_type_en'),
       strings.t('category'),
       strings.t('building'),
       strings.t('building_address'),
@@ -465,7 +550,12 @@ class FileTransferService {
       ...rows.map(
         (row) => [
           (row['id'] ?? '').toString(),
-          _localizedName(row, strings.languageCode),
+          (row['name_de'] ?? '').toString(),
+          (row['name_bg'] ?? '').toString(),
+          (row['name_en'] ?? '').toString(),
+          (row['type_name_de'] ?? '').toString(),
+          (row['type_name_bg'] ?? '').toString(),
+          (row['type_name_en'] ?? '').toString(),
           (row['category'] ?? '').toString(),
           (row['building_name'] ?? '').toString(),
           (row['building_address'] ?? '').toString(),
@@ -476,16 +566,6 @@ class FileTransferService {
         ],
       ),
     ];
-  }
-
-  String _localizedName(Map<String, Object?> row, String language) {
-    final key = switch (language) {
-      'bg' => 'name_bg',
-      'de' => 'name_de',
-      _ => 'name_en',
-    };
-    final translated = (row[key] ?? '').toString();
-    return translated.isEmpty ? (row['name_de'] ?? '').toString() : translated;
   }
 
   String _localizedCondition(Map<String, Object?> row, AppStrings strings) {

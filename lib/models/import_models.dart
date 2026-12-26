@@ -1,6 +1,11 @@
 class ImportRow {
   const ImportRow({
     required this.name,
+    this.nameDe = '',
+    this.typeName = '',
+    this.typeNameDe = '',
+    this.typeNameBg = '',
+    this.typeNameEn = '',
     this.quantity = 1,
     this.nameBg = '',
     this.nameEn = '',
@@ -15,6 +20,11 @@ class ImportRow {
   });
 
   final String name;
+  final String nameDe;
+  final String typeName;
+  final String typeNameDe;
+  final String typeNameBg;
+  final String typeNameEn;
   final int quantity;
   final String nameBg;
   final String nameEn;

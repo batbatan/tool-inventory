@@ -15,6 +15,10 @@ Two Android APKs are provided in [`releases/`](releases/):
 
 The app creates its SQLite database on the device on first launch. The full APK starts with the inventory bundled in the app's initial-data routine; the empty APK starts with no tool records. The two variants have separate Android package IDs and can be installed side by side. Data is stored locally and is not synchronized to a server.
 
+For a normal update of an existing full installation, install the new full APK over the existing app without uninstalling it or clearing its storage. The database migration keeps the existing tools, locations, and settings while adding independent localized names to each tool. The empty APK is a separate Android app (`.empty`) and has its own database.
+
+Local copies with the same filename are available at `local_apps/full-database/tool-inventory.apk` and `local_apps/empty-database/tool-inventory.apk`. These convenience copies are ignored by Git; the downloadable release files remain under `releases/`.
+
 ## Features
 
 - Bulgarian, German, and English interface. The initial language follows the device language when supported.
@@ -23,7 +27,7 @@ The app creates its SQLite database on the device on first launch. The full APK 
 - Search and filters for tool name, location, box, and condition.
 - Optional buildings with name, address, and notes. Rooms can be assigned to a building or left unassigned.
 - Rooms and boxes support notes, favorites, and editable default names. Default rooms and boxes cannot be deleted.
-- Each tool has a unique ID, type, condition, room, and box. A default box is used unless the user configures named boxes.
+- Each tool has an independent localized name and unique ID, plus a shared tool type, condition, room, and box. The type determines the icon; tools can share a type without sharing their names. A default box is used unless the user configures named boxes.
 - Add, edit, move, soft-delete, and restore tools. The history records changes; permanently erased tools are not restored.
 - Manage tool types and add custom condition values. “Good” remains the default condition.
 - Original, type-aware tool illustrations for common hand and power tools.
