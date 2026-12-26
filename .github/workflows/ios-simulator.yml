@@ -1,0 +1,57 @@
+name: iOS simulator builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/ios-simulator.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/ios-simulator.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios-simulator:
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: flutter-actions/setup-flutter@v4
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build full iOS Simulator app
+        run: |
+          flutter build ios --simulator --release --no-codesign --target lib/main.dart
+          ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/tool-inventory-ios-simulator-full.zip"
+
+      - name: Build empty iOS Simulator app
+        run: |
+          flutter build ios --simulator --release --no-codesign --target lib/main_empty.dart
+          ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/tool-inventory-ios-simulator-empty.zip"
+
+      - name: Upload Simulator builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-inventory-ios-simulator
+          path: |
+            ${{ runner.temp }}/tool-inventory-ios-simulator-full.zip
+            ${{ runner.temp }}/tool-inventory-ios-simulator-empty.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -54,6 +54,28 @@ flutter run --flavor empty --target lib/main_empty.dart
 
 The full flavor retains the original package ID. The empty flavor adds the `.empty` suffix so it can be installed alongside the full app. Each flavor keeps its own database and preferences.
 
+## iOS / iPhone and iPad
+
+The Flutter project includes an iOS target with the app icon and Bulgarian, German, and English home-screen names. It supports iOS 15 and later. The full build seeds the bundled starter inventory; the empty build starts without tools.
+
+Building or running the iOS app requires macOS with Xcode and CocoaPods. On a Mac, run:
+
+```bash
+flutter pub get
+flutter devices
+flutter run -d <ios-simulator-id> --target lib/main.dart
+flutter run -d <ios-simulator-id> --target lib/main_empty.dart
+```
+
+To make unsigned builds for the iOS Simulator:
+
+```bash
+flutter build ios --simulator --release --no-codesign --target lib/main.dart
+flutter build ios --simulator --release --no-codesign --target lib/main_empty.dart
+```
+
+The GitHub Actions workflow [iOS simulator builds](.github/workflows/ios-simulator.yml) runs both builds on a macOS runner and attaches downloadable simulator app archives to each workflow run. These archives are for the simulator and cannot be installed on a physical iPhone. A device IPA or App Store release needs Apple signing configured; publishing to the App Store also requires Apple Developer Program enrollment.
+
 ## Development
 
 Requirements are Flutter with Dart SDK `^3.14.4` and an Android SDK installed through Android Studio. Dependencies are declared in [`pubspec.yaml`](pubspec.yaml).
@@ -103,6 +125,19 @@ The Tool Inventory source code and bundled initial inventory are licensed under 
 ### Компилация
 
 От главната папка на проекта изпълни командите в секция **Build variants**. За Android Studio избери flavor `full` или `empty` и съответно entry point `lib/main.dart` или `lib/main_empty.dart`.
+
+### iPhone и iPad
+
+Добавен е iOS таргет с логото на приложението и име на началния екран на български, немски и английски. Минималната версия е iOS 15. За компилация или стартиране е необходим Mac с Xcode и CocoaPods. В терминал на Mac:
+
+```bash
+flutter pub get
+flutter devices
+flutter run -d <ios-simulator-id> --target lib/main.dart
+flutter run -d <ios-simulator-id> --target lib/main_empty.dart
+```
+
+GitHub Actions компилира пълния и празния вариант за iOS Simulator и добавя двата архива към съответното изпълнение на workflow-а. Архивите са само за симулатор. За инсталиране на физически iPhone или публикуване е необходимо Apple подписване; за App Store е необходим и Apple Developer Program.
 
 ### Важно за подписването
 
