@@ -83,6 +83,10 @@ The empty APK is empty only on a fresh install. Its database remains local and w
 
 The current release build configuration uses Android Studio's debug signing key so the APKs can be installed directly for evaluation. Configure a private release keystore before distributing through Google Play or publishing a production build; do not commit a signing key to this repository.
 
+## License
+
+The Tool Inventory source code and bundled initial inventory are licensed under the MIT License; see [`LICENSE`](LICENSE). Third-party libraries and font files keep their own licenses, summarized in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 ---
 
 ## Български
@@ -103,3 +107,7 @@ The current release build configuration uses Android Studio's debug signing key 
 ### Важно за подписването
 
 APK файловете са подписани с локалния debug ключ на Android Studio, за да могат да се инсталират за преглед. За Google Play или официално разпространение трябва да се настрои частен release keystore. Ключът за подписване не трябва да се добавя в публичния репозитори.
+
+### Лиценз
+
+Изходният код на Tool Inventory и пакетираният начален набор от инструменти са под MIT лиценз — виж [`LICENSE`](LICENSE). Включените външни библиотеки и шрифтове запазват собствените си лицензи, описани в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
