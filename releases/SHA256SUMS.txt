@@ -1,2 +1,2 @@
-00f537770541946bae1f585949ba3c55660f0460e6479ecebe8cbe98e7ffba63  tool-inventory-full.apk
-8e041f6dc5ee889f8fcf2249dbbfd3dcf6a953bf28cfab49f39edc826ea5ba9d  tool-inventory-empty.apk
+3402e6c0591930c8246b236300f91533efbfee5922ab97f3705612f027439fea  tool-inventory-full.apk
+6f3a2bd3a41ef2de07d1eef055ab3e1d568e0b965a2c9d2339cc5bf86d81c50a  tool-inventory-empty.apk

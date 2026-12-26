@@ -1173,7 +1173,7 @@ class _InventoryHomeState extends State<InventoryHome> {
           (row) => _ToolTile(
             row: row,
             name: nameOf(row),
-            typeLabel: '${s.t('tool_type')}: ${typeNameOf(row)}',
+            typeLabel: typeNameOf(row),
             room: [
               '${row['room_name']}',
               if ('${row['building_name'] ?? ''}'.trim().isNotEmpty)
@@ -1305,7 +1305,7 @@ class _InventoryHomeState extends State<InventoryHome> {
                         color: const Color(0xff7654c8),
                         maxLines: 2,
                         label:
-                            '${s.t('building')}: $buildingName${buildingAddress.isEmpty ? '' : ' · $buildingAddress'}',
+                            '$buildingName${buildingAddress.isEmpty ? '' : ' · $buildingAddress'}',
                       ),
                     if (notes.isNotEmpty)
                       _HistoryLocationLine(
@@ -2315,8 +2315,7 @@ class _HistoryTile extends StatelessWidget {
               _HistoryLocationLine(
                 icon: Icons.category_outlined,
                 color: const Color(0xff7654c8),
-                label:
-                    '${strings.t('tool_type')}: ${_localizedTypeName(row, strings.languageCode)}',
+                label: _localizedTypeName(row, strings.languageCode),
               ),
             if (displayRoom?.isNotEmpty == true)
               _HistoryLocationLine(
@@ -2661,6 +2660,51 @@ String _localizedCondition(Map<String, Object?> condition, AppStrings strings) {
   return value.isEmpty ? strings.t('${condition['code']}') : value;
 }
 
+class _DialogFormBody extends StatefulWidget {
+  const _DialogFormBody({
+    required this.child,
+    this.width = 440,
+    this.maxHeightFactor = .6,
+  });
+
+  final Widget child;
+  final double width;
+  final double maxHeightFactor;
+
+  @override
+  State<_DialogFormBody> createState() => _DialogFormBodyState();
+}
+
+class _DialogFormBodyState extends State<_DialogFormBody> {
+  final ScrollController controller = ScrollController();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: widget.width,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * widget.maxHeightFactor,
+      ),
+      child: Scrollbar(
+        controller: controller,
+        thumbVisibility: true,
+        trackVisibility: true,
+        child: SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.only(right: 10, bottom: 8),
+          child: widget.child,
+        ),
+      ),
+    ),
+  );
+}
+
 class _RoomEditorValue {
   const _RoomEditorValue(this.name, this.description, this.buildingId);
 
@@ -2714,46 +2758,44 @@ class _RoomEditorDialogState extends State<_RoomEditorDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('room_name'),
-              ),
+    content: _DialogFormBody(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: name,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('room_name'),
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<int?>(
-              value: buildingId,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('building_optional'),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<int?>(
+            value: buildingId,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('building_optional'),
+            ),
+            items: [
+              DropdownMenuItem<int?>(
+                value: null,
+                child: Text(widget.strings.t('no_building')),
               ),
-              items: [
+              for (final building in widget.buildings)
                 DropdownMenuItem<int?>(
-                  value: null,
-                  child: Text(widget.strings.t('no_building')),
+                  value: building['id'] as int,
+                  child: Text('${building['name']}'),
                 ),
-                for (final building in widget.buildings)
-                  DropdownMenuItem<int?>(
-                    value: building['id'] as int,
-                    child: Text('${building['name']}'),
-                  ),
-              ],
-              onChanged: (value) => setState(() => buildingId = value),
-            ),
-            TextField(
-              controller: notes,
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(labelText: widget.strings.t('notes')),
-            ),
-          ],
-        ),
+            ],
+            onChanged: (value) => setState(() => buildingId = value),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: notes,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(labelText: widget.strings.t('notes')),
+          ),
+        ],
       ),
     ),
     actions: [
@@ -2821,33 +2863,30 @@ class _BuildingEditorDialogState extends State<_BuildingEditorDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('building_name'),
-              ),
+    content: _DialogFormBody(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: name,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: widget.strings.t('building_name'),
             ),
-            TextField(
-              controller: address,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('address'),
-              ),
-            ),
-            TextField(
-              controller: notes,
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(labelText: widget.strings.t('notes')),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: address,
+            decoration: InputDecoration(labelText: widget.strings.t('address')),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: notes,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(labelText: widget.strings.t('notes')),
+          ),
+        ],
       ),
     ),
     actions: [
@@ -2912,23 +2951,28 @@ class _RoomBoxManagerState extends State<_RoomBoxManager> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(widget.strings.t('add_box')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('box_name'),
+        content: _DialogFormBody(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: widget.strings.t('box_name'),
+                ),
               ),
-            ),
-            TextField(
-              controller: notesController,
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(labelText: widget.strings.t('notes')),
-            ),
-          ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: notesController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: widget.strings.t('notes'),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -2981,23 +3025,28 @@ class _RoomBoxManagerState extends State<_RoomBoxManager> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(widget.strings.t('edit_box')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: widget.strings.t('box_name'),
+        content: _DialogFormBody(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: widget.strings.t('box_name'),
+                ),
               ),
-            ),
-            TextField(
-              controller: notesController,
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(labelText: widget.strings.t('notes')),
-            ),
-          ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: notesController,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: widget.strings.t('notes'),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -3359,46 +3408,47 @@ class _AddToolDialogState extends State<_AddToolDialog> {
     final s = widget.strings;
     return AlertDialog(
       title: Text(s.t('new_tool')),
-      content: SizedBox(
+      content: _DialogFormBody(
         width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  s.t('asset_name'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
+        maxHeightFactor: .58,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                s.t('asset_name'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              _field(
-                assetNameDe,
-                s.t('asset_name_de'),
-                onChanged: (_) => setState(() {
-                  nameTouched = true;
-                  errorMessage = null;
-                }),
-              ),
-              _field(
-                assetNameBg,
-                s.t('asset_name_bg'),
-                onChanged: (_) => setState(() {
-                  nameTouched = true;
-                  errorMessage = null;
-                }),
-              ),
-              _field(
-                assetNameEn,
-                s.t('asset_name_en'),
-                onChanged: (_) => setState(() {
-                  nameTouched = true;
-                  errorMessage = null;
-                }),
-              ),
-              const SizedBox(height: 12),
-              if (!newType && widget.types.isNotEmpty)
-                DropdownButtonFormField<int>(
+            ),
+            _field(
+              assetNameDe,
+              s.t('asset_name_de'),
+              onChanged: (_) => setState(() {
+                nameTouched = true;
+                errorMessage = null;
+              }),
+            ),
+            _field(
+              assetNameBg,
+              s.t('asset_name_bg'),
+              onChanged: (_) => setState(() {
+                nameTouched = true;
+                errorMessage = null;
+              }),
+            ),
+            _field(
+              assetNameEn,
+              s.t('asset_name_en'),
+              onChanged: (_) => setState(() {
+                nameTouched = true;
+                errorMessage = null;
+              }),
+            ),
+            if (!newType && widget.types.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: DropdownButtonFormField<int>(
                   value: typeId,
                   decoration: InputDecoration(labelText: s.t('tool_type')),
                   items: widget.types
@@ -3418,22 +3468,25 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                     if (selected != null) _fillAssetNameFromType(selected);
                   }),
                 ),
-              if (newType || widget.types.isEmpty)
-                _field(
-                  typeName,
-                  s.t('tool_type'),
-                  onChanged: (value) {
-                    setState(() => errorMessage = null);
-                    if (!nameTouched && value.trim().isNotEmpty) {
-                      assetNameDe.text = value;
-                      assetNameBg.text = value;
-                      assetNameEn.text = value;
-                    }
-                  },
-                ),
-              if (widget.types.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
+              ),
+            if (newType || widget.types.isEmpty)
+              _field(
+                typeName,
+                s.t('tool_type'),
+                onChanged: (value) {
+                  setState(() => errorMessage = null);
+                  if (!nameTouched && value.trim().isNotEmpty) {
+                    assetNameDe.text = value;
+                    assetNameBg.text = value;
+                    assetNameEn.text = value;
+                  }
+                },
+              ),
+            if (widget.types.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
                   child: TextButton.icon(
                     onPressed: () => setState(() {
                       newType = !newType;
@@ -3452,32 +3505,35 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                     ),
                   ),
                 ),
-              if (errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          errorMessage!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 13,
-                          ),
+              ),
+            if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        errorMessage!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 13,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              _field(quantity, s.t('quantity'), keyboard: TextInputType.number),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
+              ),
+            _field(quantity, s.t('quantity'), keyboard: TextInputType.number),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: DropdownButtonFormField<int>(
                 value: roomId,
                 decoration: InputDecoration(labelText: s.t('room')),
                 items: widget.rooms
@@ -3499,8 +3555,10 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                   loadBoxes();
                 },
               ),
-              const SizedBox(height: 11),
-              DropdownButtonFormField<int>(
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: DropdownButtonFormField<int>(
                 value: boxes.any((row) => row['id'] == boxId) ? boxId : null,
                 decoration: InputDecoration(labelText: s.t('box')),
                 items: boxes
@@ -3513,8 +3571,8 @@ class _AddToolDialogState extends State<_AddToolDialog> {
                     .toList(),
                 onChanged: (value) => setState(() => boxId = value),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -3537,7 +3595,7 @@ class _AddToolDialogState extends State<_AddToolDialog> {
     TextInputType keyboard = TextInputType.text,
     ValueChanged<String>? onChanged,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 9),
+    padding: const EdgeInsets.only(top: 14),
     child: TextField(
       controller: controller,
       keyboardType: keyboard,
@@ -3670,51 +3728,49 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
     final s = widget.strings;
     return AlertDialog(
       title: Text(s.t('tool_details')),
-      content: SizedBox(
+      content: _DialogFormBody(
         width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.nameOf(widget.row),
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                '${s.t('tool_type')}: ${widget.typeNameOf(widget.row)}',
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              ),
-              const SizedBox(height: 7),
-              SelectableText('${s.t('id_label')}: ${widget.row['id']}'),
-              const SizedBox(height: 14),
-              Text(
-                '${s.t('room')}: ${widget.row['room_name']} · ${widget.boxOf(widget.row)}',
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: condition,
-                decoration: InputDecoration(labelText: s.t('condition')),
-                items: widget.conditions
-                    .map(
-                      (row) => DropdownMenuItem<String>(
-                        value: '${row['code']}',
-                        child: Text(_localizedCondition(row, s)),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) =>
-                    setState(() => condition = value ?? condition),
-              ),
-              const SizedBox(height: 10),
-              _detailField(nameDe, s.t('asset_name_de')),
-              _detailField(nameBg, s.t('asset_name_bg')),
-              _detailField(nameEn, s.t('asset_name_en')),
-              if (!newType && widget.types.isNotEmpty)
-                DropdownButtonFormField<int>(
+        maxHeightFactor: .58,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.nameOf(widget.row),
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              '${s.t('tool_type')}: ${widget.typeNameOf(widget.row)}',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
+            const SizedBox(height: 7),
+            SelectableText('${s.t('id_label')}: ${widget.row['id']}'),
+            const SizedBox(height: 14),
+            Text(
+              '${s.t('room')}: ${widget.row['room_name']} · ${widget.boxOf(widget.row)}',
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: condition,
+              decoration: InputDecoration(labelText: s.t('condition')),
+              items: widget.conditions
+                  .map(
+                    (row) => DropdownMenuItem<String>(
+                      value: '${row['code']}',
+                      child: Text(_localizedCondition(row, s)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) =>
+                  setState(() => condition = value ?? condition),
+            ),
+            _detailField(nameDe, s.t('asset_name_de')),
+            _detailField(nameBg, s.t('asset_name_bg')),
+            _detailField(nameEn, s.t('asset_name_en')),
+            if (!newType && widget.types.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: DropdownButtonFormField<int>(
                   initialValue: widget.types.any((row) => row['id'] == typeId)
                       ? typeId
                       : null,
@@ -3732,10 +3788,13 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
                     errorMessage = null;
                   }),
                 ),
-              if (newType) _detailField(customType, s.t('tool_type')),
-              if (widget.types.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
+              ),
+            if (newType) _detailField(customType, s.t('tool_type')),
+            if (widget.types.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
                   child: TextButton.icon(
                     onPressed: () => setState(() {
                       newType = !newType;
@@ -3753,48 +3812,48 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
                     ),
                   ),
                 ),
-              _detailField(note, s.t('note'), lines: 2),
-              if (errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    errorMessage!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(s.t('move')),
-                value: moving,
-                onChanged: (value) => setState(() => moving = value),
               ),
-              if (moving) ...[
-                DropdownButtonFormField<int>(
-                  initialValue: roomId,
-                  decoration: InputDecoration(labelText: s.t('room')),
-                  items: widget.rooms
-                      .map(
-                        (row) => DropdownMenuItem(
-                          value: row['id'] as int,
-                          child: Text(_roomLabel(row)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() {
-                        roomId = value;
-                        boxes = [];
-                      });
-                    }
-                    loadBoxes();
-                  },
+            _detailField(note, s.t('note'), lines: 2),
+            if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
+              ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.t('move')),
+              value: moving,
+              onChanged: (value) => setState(() => moving = value),
+            ),
+            if (moving) ...[
+              DropdownButtonFormField<int>(
+                initialValue: roomId,
+                decoration: InputDecoration(labelText: s.t('room')),
+                items: widget.rooms
+                    .map(
+                      (row) => DropdownMenuItem(
+                        value: row['id'] as int,
+                        child: Text(_roomLabel(row)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      roomId = value;
+                      boxes = [];
+                    });
+                  }
+                  loadBoxes();
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: DropdownButtonFormField<int>(
                   initialValue: boxes.any((box) => box['id'] == boxId)
                       ? boxId
                       : null,
@@ -3809,9 +3868,9 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
                       .toList(),
                   onChanged: (value) => setState(() => boxId = value ?? boxId),
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
       actions: [
@@ -3837,7 +3896,7 @@ class _ToolDetailsDialogState extends State<_ToolDetailsDialog> {
     String label, {
     int lines = 1,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 9),
+    padding: const EdgeInsets.only(top: 14),
     child: TextField(
       controller: controller,
       minLines: 1,
