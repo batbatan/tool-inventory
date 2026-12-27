@@ -339,6 +339,7 @@ class _InventoryHomeState extends State<InventoryHome> {
   List<Map<String, Object?>> items = [];
   List<Map<String, Object?>> types = [];
   List<Map<String, Object?>> rooms = [];
+  List<Map<String, Object?>> boxes = [];
   List<Map<String, Object?>> buildings = [];
   List<Map<String, Object?>> conditions = [];
   List<Map<String, Object?>> history = [];
@@ -359,20 +360,45 @@ class _InventoryHomeState extends State<InventoryHome> {
       widget.database.inventory(),
       widget.database.types(),
       widget.database.rooms(),
+      widget.database.allBoxes(),
       widget.database.buildings(),
       widget.database.movementHistory(),
       widget.database.counts(),
       widget.database.conditions(),
     ]);
     if (!mounted) return;
+    final nextItems = results[0] as List<Map<String, Object?>>;
+    final nextTypes = results[1] as List<Map<String, Object?>>;
+    final nextRooms = results[2] as List<Map<String, Object?>>;
+    final nextBoxes = results[3] as List<Map<String, Object?>>;
+    final nextBuildings = results[4] as List<Map<String, Object?>>;
+    final nextHistory = results[5] as List<Map<String, Object?>>;
+    final nextCounts = results[6] as Map<String, int>;
+    final nextConditions = results[7] as List<Map<String, Object?>>;
+    final nextRoomFilter =
+        roomFilter != null && nextRooms.any((row) => row['id'] == roomFilter)
+        ? roomFilter
+        : null;
+    final nextBoxFilter =
+        boxFilter != null &&
+            nextBoxes.any(
+              (row) =>
+                  row['id'] == boxFilter &&
+                  (nextRoomFilter == null || row['room_id'] == nextRoomFilter),
+            )
+        ? boxFilter
+        : null;
     setState(() {
-      items = results[0] as List<Map<String, Object?>>;
-      types = results[1] as List<Map<String, Object?>>;
-      rooms = results[2] as List<Map<String, Object?>>;
-      buildings = results[3] as List<Map<String, Object?>>;
-      history = results[4] as List<Map<String, Object?>>;
-      counts = results[5] as Map<String, int>;
-      conditions = results[6] as List<Map<String, Object?>>;
+      items = nextItems;
+      types = nextTypes;
+      rooms = nextRooms;
+      boxes = nextBoxes;
+      buildings = nextBuildings;
+      history = nextHistory;
+      counts = nextCounts;
+      conditions = nextConditions;
+      roomFilter = nextRoomFilter;
+      boxFilter = nextBoxFilter;
       loading = false;
     });
   }
@@ -1257,9 +1283,13 @@ class _InventoryHomeState extends State<InventoryHome> {
             ),
           ),
           const Spacer(),
-          TextButton.icon(
+          FilledButton.icon(
             onPressed: addTool,
-            icon: const Icon(Icons.add, size: 18),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+            ),
+            icon: const Icon(Icons.add_rounded, size: 19),
             label: Text(s.t('add_tool')),
           ),
         ],
@@ -1272,11 +1302,8 @@ class _InventoryHomeState extends State<InventoryHome> {
             row: row,
             name: nameOf(row),
             typeLabel: typeNameOf(row),
-            room: [
-              '${row['room_name']}',
-              if ('${row['building_name'] ?? ''}'.trim().isNotEmpty)
-                '${row['building_name']}',
-            ].join(' · '),
+            building: '${row['building_name'] ?? ''}'.trim(),
+            room: '${row['room_name'] ?? ''}',
             box: boxOf(row),
             onTap: () => openDetails(row),
           ),
@@ -1304,10 +1331,21 @@ class _InventoryHomeState extends State<InventoryHome> {
         label: s.t('filter_box'),
         value: boxFilter,
         allLabel: s.t('all_boxes'),
-        options: items
-            .where((row) => roomFilter == null || row['room_id'] == roomFilter)
-            .map((row) => _Choice(row['box_id'] as int, boxOf(row)))
-            .toSetById(),
+        options: boxes
+            .where((box) => roomFilter == null || box['room_id'] == roomFilter)
+            .map((box) {
+              final label = _boxLabel(box, s);
+              if (roomFilter != null) return _Choice(box['id'] as int, label);
+              final roomName = rooms
+                  .where((room) => room['id'] == box['room_id'])
+                  .map((room) => '${room['name']}')
+                  .firstOrNull;
+              return _Choice(
+                box['id'] as int,
+                roomName == null ? label : '$label · $roomName',
+              );
+            })
+            .toList(),
         onChanged: (value) => setState(() => boxFilter = value),
       ),
       if (roomFilter != null || boxFilter != null || search.isNotEmpty)
@@ -1353,6 +1391,7 @@ class _InventoryHomeState extends State<InventoryHome> {
             child: InkWell(
               onTap: () => setState(() {
                 roomFilter = room['id'] as int;
+                boxFilter = null;
                 page = 1;
               }),
               child: Padding(
@@ -2276,12 +2315,13 @@ class _ToolTile extends StatelessWidget {
     required this.row,
     required this.name,
     required this.typeLabel,
+    required this.building,
     required this.room,
     required this.box,
     required this.onTap,
   });
   final Map<String, Object?> row;
-  final String name, typeLabel, room, box;
+  final String name, typeLabel, building, room, box;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
@@ -2327,6 +2367,12 @@ class _ToolTile extends StatelessWidget {
               color: const Color(0xff7654c8),
               label: typeLabel,
             ),
+            if (building.isNotEmpty)
+              _HistoryLocationLine(
+                icon: Icons.apartment_outlined,
+                color: const Color(0xff7654c8),
+                label: building,
+              ),
             _HistoryLocationLine(
               icon: Icons.meeting_room_outlined,
               color: const Color(0xffbe7831),
@@ -2486,17 +2532,17 @@ class _HistoryTile extends StatelessWidget {
                 color: const Color(0xff7654c8),
                 label: _localizedTypeName(row, strings.languageCode),
               ),
-            if (displayRoom?.isNotEmpty == true)
-              _HistoryLocationLine(
-                icon: Icons.meeting_room_outlined,
-                color: const Color(0xffbe7831),
-                label: displayRoom!,
-              ),
             if (buildingName?.isNotEmpty == true)
               _HistoryLocationLine(
                 icon: Icons.apartment_outlined,
                 color: const Color(0xff7654c8),
                 label: buildingName!,
+              ),
+            if (displayRoom?.isNotEmpty == true)
+              _HistoryLocationLine(
+                icon: Icons.meeting_room_outlined,
+                color: const Color(0xffbe7831),
+                label: displayRoom!,
               ),
             if (displayBox?.isNotEmpty == true)
               _HistoryLocationLine(
@@ -3544,15 +3590,6 @@ class _Choice {
   const _Choice(this.id, this.label);
   final int id;
   final String label;
-  @override
-  bool operator ==(Object other) => other is _Choice && id == other.id;
-  @override
-  int get hashCode => id.hashCode;
-}
-
-extension on Iterable<_Choice> {
-  List<_Choice> toSetById() =>
-      {for (final item in this) item.id: item}.values.toList();
 }
 
 class _FilterMenu extends StatelessWidget {

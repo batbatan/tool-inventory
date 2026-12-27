@@ -639,6 +639,16 @@ class InventoryDatabase {
     [roomId],
   );
 
+  Future<List<Map<String, Object?>>> allBoxes() => db.rawQuery('''
+    SELECT b.id, b.room_id, b.name, b.description, b.is_default, b.is_favorite,
+      COUNT(a.id) AS active_count
+    FROM boxes b
+    LEFT JOIN assets a ON a.box_id = b.id AND a.deleted_at IS NULL
+    GROUP BY b.id
+    ORDER BY b.room_id, b.is_favorite DESC, b.is_default DESC,
+      b.name COLLATE NOCASE
+  ''');
+
   Future<List<Map<String, Object?>>> movementHistory() => db.rawQuery('''
     SELECT m.*,
       COALESCE(NULLIF(a.name_de, ''), t.name_de) AS name_de,
