@@ -327,6 +327,8 @@ class InventoryHome extends StatefulWidget {
 }
 
 class _InventoryHomeState extends State<InventoryHome> {
+  static const int _noBuildingFilter = -2;
+
   int page = 0;
   bool loading = true;
   String search = '';
@@ -336,6 +338,7 @@ class _InventoryHomeState extends State<InventoryHome> {
   String historyActionFilter = 'all';
   int? roomFilter;
   int? boxFilter;
+  int? buildingFilter;
   List<Map<String, Object?>> items = [];
   List<Map<String, Object?>> types = [];
   List<Map<String, Object?>> rooms = [];
@@ -375,19 +378,41 @@ class _InventoryHomeState extends State<InventoryHome> {
     final nextHistory = results[5] as List<Map<String, Object?>>;
     final nextCounts = results[6] as Map<String, int>;
     final nextConditions = results[7] as List<Map<String, Object?>>;
-    final nextRoomFilter =
-        roomFilter != null && nextRooms.any((row) => row['id'] == roomFilter)
-        ? roomFilter
-        : null;
-    final nextBoxFilter =
-        boxFilter != null &&
-            nextBoxes.any(
-              (row) =>
-                  row['id'] == boxFilter &&
-                  (nextRoomFilter == null || row['room_id'] == nextRoomFilter),
-            )
-        ? boxFilter
-        : null;
+    var nextBuildingFilter = buildingFilter;
+    if (nextBuildingFilter != null &&
+        nextBuildingFilter != _noBuildingFilter &&
+        !nextBuildings.any((row) => row['id'] == nextBuildingFilter)) {
+      nextBuildingFilter = null;
+    }
+    var nextRoomFilter = roomFilter;
+    var nextBoxFilter = boxFilter;
+    final selectedRoom = nextRoomFilter == null
+        ? null
+        : nextRooms.where((row) => row['id'] == nextRoomFilter).firstOrNull;
+    if (nextRoomFilter != null && selectedRoom == null) {
+      nextRoomFilter = null;
+      nextBoxFilter = null;
+    } else if (selectedRoom != null) {
+      nextBuildingFilter =
+          selectedRoom['building_id'] as int? ?? _noBuildingFilter;
+    }
+    final selectedBox = nextBoxFilter == null
+        ? null
+        : nextBoxes.where((row) => row['id'] == nextBoxFilter).firstOrNull;
+    if (nextBoxFilter != null && selectedBox == null) {
+      nextBoxFilter = null;
+    } else if (selectedBox != null) {
+      final boxRoom = nextRooms
+          .where((row) => row['id'] == selectedBox['room_id'])
+          .firstOrNull;
+      if (boxRoom == null) {
+        nextBoxFilter = null;
+      } else {
+        nextRoomFilter = boxRoom['id'] as int;
+        nextBuildingFilter =
+            boxRoom['building_id'] as int? ?? _noBuildingFilter;
+      }
+    }
     setState(() {
       items = nextItems;
       types = nextTypes;
@@ -397,6 +422,7 @@ class _InventoryHomeState extends State<InventoryHome> {
       history = nextHistory;
       counts = nextCounts;
       conditions = nextConditions;
+      buildingFilter = nextBuildingFilter;
       roomFilter = nextRoomFilter;
       boxFilter = nextBoxFilter;
       loading = false;
@@ -997,12 +1023,19 @@ class _InventoryHomeState extends State<InventoryHome> {
   List<Map<String, Object?>> get filteredItems {
     final query = search.trim().toLowerCase();
     return items.where((row) {
+      final rowBuildingId = row['building_id'] as int?;
+      final matchesBuilding =
+          buildingFilter == null ||
+          (buildingFilter == _noBuildingFilter
+              ? rowBuildingId == null
+              : rowBuildingId == buildingFilter);
       final matchesRoom = roomFilter == null || row['room_id'] == roomFilter;
       final matchesBox = boxFilter == null || row['box_id'] == boxFilter;
       final text =
           '${nameOf(row)} ${typeNameOf(row)} ${row['name_de']} ${row['name_bg']} ${row['name_en']} ${row['type_name_de']} ${row['type_name_bg']} ${row['type_name_en']} ${row['id']} ${row['building_name']} ${row['room_name']} ${row['box_name']}'
               .toLowerCase();
-      return matchesRoom &&
+      return matchesBuilding &&
+          matchesRoom &&
           matchesBox &&
           (query.isEmpty || text.contains(query));
     }).toList();
@@ -1316,15 +1349,42 @@ class _InventoryHomeState extends State<InventoryHome> {
     runSpacing: 8,
     children: [
       _FilterMenu(
+        label: s.t('filter_building'),
+        value: buildingFilter,
+        allLabel: s.t('all_buildings'),
+        options: [
+          _Choice(_noBuildingFilter, s.t('no_building')),
+          ...buildings.map(
+            (row) => _Choice(row['id'] as int, row['name'] as String),
+          ),
+        ],
+        onChanged: (value) => setState(() {
+          buildingFilter = value;
+          roomFilter = null;
+          boxFilter = null;
+        }),
+      ),
+      _FilterMenu(
         label: s.t('filter_room'),
         value: roomFilter,
         allLabel: s.t('all_rooms'),
         options: rooms
+            .where((room) {
+              if (buildingFilter == null) return true;
+              final id = room['building_id'] as int?;
+              return buildingFilter == _noBuildingFilter
+                  ? id == null
+                  : id == buildingFilter;
+            })
             .map((row) => _Choice(row['id'] as int, row['name'] as String))
             .toList(),
         onChanged: (value) => setState(() {
           roomFilter = value;
           boxFilter = null;
+          if (value != null) {
+            final room = rooms.where((row) => row['id'] == value).firstOrNull;
+            buildingFilter = room?['building_id'] as int? ?? _noBuildingFilter;
+          }
         }),
       ),
       _FilterMenu(
@@ -1332,7 +1392,17 @@ class _InventoryHomeState extends State<InventoryHome> {
         value: boxFilter,
         allLabel: s.t('all_boxes'),
         options: boxes
-            .where((box) => roomFilter == null || box['room_id'] == roomFilter)
+            .where((box) {
+              if (roomFilter != null) return box['room_id'] == roomFilter;
+              if (buildingFilter == null) return true;
+              final room = rooms
+                  .where((row) => row['id'] == box['room_id'])
+                  .firstOrNull;
+              final id = room?['building_id'] as int?;
+              return buildingFilter == _noBuildingFilter
+                  ? id == null
+                  : id == buildingFilter;
+            })
             .map((box) {
               final label = _boxLabel(box, s);
               if (roomFilter != null) return _Choice(box['id'] as int, label);
@@ -1346,11 +1416,27 @@ class _InventoryHomeState extends State<InventoryHome> {
               );
             })
             .toList(),
-        onChanged: (value) => setState(() => boxFilter = value),
+        onChanged: (value) => setState(() {
+          boxFilter = value;
+          if (value != null) {
+            final box = boxes.where((row) => row['id'] == value).firstOrNull;
+            final room = box == null
+                ? null
+                : rooms.where((row) => row['id'] == box['room_id']).firstOrNull;
+            if (box != null && room != null) {
+              roomFilter = room['id'] as int;
+              buildingFilter = room['building_id'] as int? ?? _noBuildingFilter;
+            }
+          }
+        }),
       ),
-      if (roomFilter != null || boxFilter != null || search.isNotEmpty)
+      if (buildingFilter != null ||
+          roomFilter != null ||
+          boxFilter != null ||
+          search.isNotEmpty)
         TextButton(
           onPressed: () => setState(() {
+            buildingFilter = null;
             roomFilter = null;
             boxFilter = null;
             search = '';
@@ -1391,6 +1477,8 @@ class _InventoryHomeState extends State<InventoryHome> {
             child: InkWell(
               onTap: () => setState(() {
                 roomFilter = room['id'] as int;
+                buildingFilter =
+                    room['building_id'] as int? ?? _noBuildingFilter;
                 boxFilter = null;
                 page = 1;
               }),
@@ -3606,7 +3694,7 @@ class _FilterMenu extends StatelessWidget {
   final ValueChanged<int?> onChanged;
   @override
   Widget build(BuildContext context) => PopupMenuButton<int>(
-    onSelected: (value) => onChanged(value < 0 ? null : value),
+    onSelected: (value) => onChanged(value == -1 ? null : value),
     itemBuilder: (context) => [
       PopupMenuItem<int>(value: -1, child: Text(allLabel)),
       ...options.map(

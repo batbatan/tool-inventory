@@ -1,7 +1,7 @@
 name: tools_inventory_app
 description: Offline tool inventory for rooms and boxes.
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
   sdk: ^3.14.4
